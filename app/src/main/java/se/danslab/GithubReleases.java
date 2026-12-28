@@ -71,7 +71,7 @@ final class GithubReleases {
                 if(!safeRedirect(next.toString()))throw new IOException("Nedladdningen gick utanför GitHubs tillåtna servrar.");
                 HttpsURLConnection c=(HttpsURLConnection)next.openConnection();
                 c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(15000);
-                c.setRequestProperty("User-Agent","Danzlab/0.4 Android release installer");
+                c.setRequestProperty("User-Agent","Danzlab/0.5 Android release installer");
                 c.setRequestProperty("Accept-Encoding","identity");
                 try{
                     int status=c.getResponseCode();

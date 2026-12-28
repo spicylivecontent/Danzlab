@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use url::Url;
 
-const MIN_SECONDS: u32 = 900;
+const MIN_SECONDS: u32 = 1;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 struct Video {
@@ -16,7 +16,7 @@ struct Video {
     dance_style: String,
 }
 fn approved(v: &Video) -> bool {
-    v.duration_seconds >= MIN_SECONDS
+    v.duration_seconds >= MIN_SECONDS && v.duration_seconds <= 864_000
         && v.content_class == "nonsexual_dance"
         && !v.id.trim().is_empty()
         && !v.title.trim().is_empty()
@@ -44,7 +44,7 @@ async fn main() {
     let data = std::fs::read_to_string(path).expect("Supply a reviewed catalog.json");
     let source = ManifestCatalog(serde_json::from_str(&data).expect("Invalid catalog JSON"));
     let entries = source.videos().into_iter().filter(approved).collect::<Vec<_>>();
-    eprintln!("Loaded {} reviewed dance clips (>=15 min). Serve behind an HTTPS reverse proxy.", entries.len());
+    eprintln!("Loaded {} reviewed dance clips with a known duration. Serve behind an HTTPS reverse proxy.", entries.len());
     let app = Router::new().route("/v1/videos", get(videos)).with_state(Arc::new(entries));
     let addr = std::env::var("DANSLAB_BIND").unwrap_or("127.0.0.1:8080".into());
     let tcp = tokio::net::TcpListener::bind(addr).await.expect("Bind failed");
@@ -55,8 +55,8 @@ mod tests {
     use super::*;
     fn video() -> Video { Video { id: "1".into(), title: "Dance class".into(), duration_seconds: 900,
         stream_url: "https://example.org/class.mp4".into(), content_class: "nonsexual_dance".into(), dance_style: "Jazz".into() } }
-    #[test] fn rejects_short_and_unreviewed() {
-        let mut v = video(); assert!(approved(&v)); v.duration_seconds = 899; assert!(!approved(&v));
+    #[test] fn rejects_unknown_duration_and_unreviewed() {
+        let mut v = video(); assert!(approved(&v)); v.duration_seconds = 899; assert!(approved(&v)); v.duration_seconds = 0; assert!(!approved(&v));
         v.duration_seconds = 900; v.content_class = "unknown".into(); assert!(!approved(&v));
     }
     #[test] fn https_required() { let mut v = video(); v.stream_url = "file:///data/test".into(); assert!(!approved(&v)); }

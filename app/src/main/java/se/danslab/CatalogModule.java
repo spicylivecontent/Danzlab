@@ -66,7 +66,7 @@ final class CatalogModule {
             double seconds;try{seconds=Double.parseDouble(duration.toString());}catch(Exception e){continue;}
             if("milliseconds".equals(mapping.getString("duration_unit")))seconds/=1000d;
             if("minutes".equals(mapping.getString("duration_unit")))seconds*=60d;
-            if(!Double.isFinite(seconds)||seconds<900||seconds>864000)continue;
+            if(!Double.isFinite(seconds)||seconds<1||seconds>864000)continue;
             JSONObject item=new JSONObject().put("title",title).put("stream_url",url).put("duration_seconds",(long)seconds).put("content_class","nonsexual_dance");
             String style=categoryText(field(row,"dance_style"));if(style.isEmpty())style=categoryText(field(row,"category"));item.put("dance_style",style);
             result.put(item);if(result.length()>=1000)break;

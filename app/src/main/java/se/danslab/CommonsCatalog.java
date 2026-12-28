@@ -34,7 +34,7 @@ final class CommonsCatalog {
                 JSONObject license=meta.optJSONObject("LicenseShortName");
                 if(license==null||!r.license.equalsIgnoreCase(license.optString("value").trim()))continue;
                 double duration=info.optDouble("duration",r.seconds);
-                if(!Double.isFinite(duration)||duration<900||duration>864000)continue;
+                if(!Double.isFinite(duration)||duration<1||duration>864000)continue;
                 try{
                     URL media=Catalog.secureUrl(info.getString("url"));
                     if(!"upload.wikimedia.org".equalsIgnoreCase(media.getHost()))continue;

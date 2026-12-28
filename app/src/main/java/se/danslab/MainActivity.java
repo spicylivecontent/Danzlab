@@ -15,10 +15,20 @@ import java.util.concurrent.*;
 
 public final class MainActivity extends Activity {
     private static final int BG=0xff10121d, PANEL=0xff1a1e2d, TEXT=0xfff0f2ff, MUTED=0xffa0a9c2, GREEN=0xffafa0ff, RED=0xffff8996, LINE=0xff2e3449, TILE=0xff252a3d;
-    private static final String[] NAV={"Bibliotek","Spelare","Källor","Enhet"};
+    private static final String[] NAV={"Bibliotek","Spelare","Källor","Enhet","Filter"};
+    private static final String COMMONS_ID="builtin:commons";
+    private VideoFilters filters=VideoFilters.defaults();
+    private LinearLayout filterPage;
+    private EditText filterMin,filterMax,filterInclude,filterExclude,filterCategories;
+    private CheckBox filterWordsAll,filterCategoriesAll;
+    private Spinner filterOrder;
+    private Button pickSourcesButton;
+    private TextView filterSummary,filterDraftSourcesLabel;
+    private boolean draftAllSources=true;
+    private Set<String> draftSources=new LinkedHashSet<>();
     private final ArrayList<String> savedCategories=new ArrayList<>();
     private LinearLayout libraryPage,sourcePage,categoryChips;
-    private final LinearLayout[] navItems=new LinearLayout[4];private final TextView[] navLabels=new TextView[4];private final NavGlyph[] glyphs=new NavGlyph[4];
+    private final LinearLayout[] navItems=new LinearLayout[NAV.length];private final TextView[] navLabels=new TextView[NAV.length];private final NavGlyph[] glyphs=new NavGlyph[NAV.length];
     private ScrollView scroll;
     private TextView pageTitle,libraryStatus,timeLabel,videoPlaceholder,releaseStatus;
     private int page=0, releaseEpoch=0;
@@ -50,7 +60,7 @@ public final class MainActivity extends Activity {
     private final Runnable tick=new Runnable() { public void run() { if(foreground && !closed){ updateVideo(); ui.postDelayed(this,180); } } };
     @Override public void onCreate(Bundle b) {
         super.onCreate(b); getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG);
-        bt=ToyBridge.create(this); loadSources(); loadCategories(); buildUI();
+        bt=ToyBridge.create(this); loadSources(); loadCategories(); loadFilters(); buildUI();
         if(!sources.isEmpty())fetchAll();else if(endpoint.getText().toString().trim().isEmpty())fetchCommons();else fetch();
     }
     private int dp(float x){return Math.round(x*getResources().getDisplayMetrics().density);}
@@ -77,6 +87,7 @@ public final class MainActivity extends Activity {
             if(index==1){canvas.drawRoundRect(2.5f,4.5f,21.5f,19.5f,3,3,paint);Path t=new Path();t.moveTo(10,9);t.lineTo(15,12);t.lineTo(10,15);t.close();canvas.drawPath(t,paint);}
             if(index==2){canvas.drawLine(4,7,10,7,paint);canvas.drawLine(4,12,10,12,paint);canvas.drawLine(4,17,10,17,paint);canvas.drawLine(14,12,21,12,paint);canvas.drawLine(17.5f,8.5f,17.5f,15.5f,paint);}
             if(index==3){Path p=new Path();p.moveTo(7,7);p.lineTo(17,17);p.lineTo(12,21);p.lineTo(12,3);p.lineTo(17,7);p.lineTo(7,17);canvas.drawPath(p,paint);}
+            if(index==4){canvas.drawLine(4,6,20,6,paint);canvas.drawLine(4,12,20,12,paint);canvas.drawLine(4,18,20,18,paint);paint.setStyle(Paint.Style.FILL);canvas.drawCircle(9,6,2.4f,paint);canvas.drawCircle(15,12,2.4f,paint);canvas.drawCircle(8,18,2.4f,paint);}
             canvas.restore();
         }
     }
@@ -90,12 +101,14 @@ public final class MainActivity extends Activity {
         scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout content=column();content.setPadding(dp(18),dp(9),dp(18),dp(24));scroll.addView(content);
-        libraryPage=column();videoPage=column();sourcePage=column();devicePage=column();
-        for(LinearLayout v:new LinearLayout[]{libraryPage,videoPage,sourcePage,devicePage})content.addView(v,new LinearLayout.LayoutParams(-1,-2));
-        LinearLayout filter=column();card(libraryPage,filter);filter.addView(title("Dansstilar",18));gap(filter,9);
+        libraryPage=column();videoPage=column();sourcePage=column();devicePage=column();filterPage=column();
+        for(LinearLayout v:new LinearLayout[]{libraryPage,videoPage,sourcePage,devicePage,filterPage})content.addView(v,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout filter=column();card(libraryPage,filter);
+        LinearLayout filterHead=row();TextView quick=title("Dina filter",18);filterHead.addView(quick,new LinearLayout.LayoutParams(0,-2,1));filterHead.addView(button("Alla filter",()->showPage(4),false));filter.addView(filterHead);gap(filter,4);
+        filterSummary=text("",13,MUTED);filter.addView(filterSummary);updateFilterSummary();gap(filter,12);filter.addView(title("Dansstilar",15));gap(filter,8);
         category=field("Salsa, hiphop, jazz …");category.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(1500)});
         category.setText(getPreferences(0).getString("category",""));filter.addView(category);
-        gap(filter,9);LinearLayout categoryActions=row();weighted(categoryActions,button("Spara kategorier",()->saveCategories(),true));weighted(categoryActions,button("Rensa filter",()->category.setText(""),false));filter.addView(categoryActions);
+        gap(filter,9);LinearLayout categoryActions=row();weighted(categoryActions,button("Spara kategorier",()->saveCategories(),true));weighted(categoryActions,button("Rensa kategorier",()->category.setText(""),false));filter.addView(categoryActions);
         gap(filter,9);filter.addView(text("Tryck på sparade stilar för att välja flera. Håll inne för att ta bort.",12,MUTED));gap(filter,7);
         HorizontalScrollView chipScroll=new HorizontalScrollView(this);chipScroll.setHorizontalScrollBarEnabled(false);categoryChips=row();chipScroll.addView(categoryChips);filter.addView(chipScroll);
         category.addTextChangedListener(new android.text.TextWatcher(){
@@ -109,7 +122,7 @@ public final class MainActivity extends Activity {
         renderCategoryChips();gap(libraryPage,18);
         LinearLayout listHead=row();TextView listing=title("Dansvideor",21);listHead.addView(listing,new LinearLayout.LayoutParams(0,-2,1));
         listHead.addView(button("Uppdatera",()->fetchAll(),false));libraryPage.addView(listHead);gap(libraryPage,5);
-        libraryStatus=text("Hämtar dansvideor · minst 15 min",13,MUTED);libraryPage.addView(libraryStatus);gap(libraryPage,5);
+        libraryStatus=text("Hämtar dansvideor…",13,MUTED);libraryPage.addView(libraryStatus);gap(libraryPage,5);
         entries=column();libraryPage.addView(entries);
         gap(libraryPage,10);libraryPage.addView(button("Hantera videokällor",()->showPage(2),false));
 
@@ -144,7 +157,7 @@ public final class MainActivity extends Activity {
         analysis.addView(button("Aktivera / stäng av ljudanalys",()->toggleAudio(),false));
 
         LinearLayout catalog=column();card(sourcePage,catalog);catalog.addView(title("Videokataloger",20));gap(catalog,5);
-        catalog.addView(text("Blandade videokällor och kataloger. Danzlab visar matchande dansvideor på minst 15 minuter.",13,MUTED));gap(catalog,12);
+        catalog.addView(text("Blandade videokällor och kataloger. Du väljer längd, kategori och andra visningsfilter på Filter-sidan.",13,MUTED));gap(catalog,12);
         catalog.addView(button("Gratis Wikimedia-katalog",()->fetchCommons(),true));gap(catalog,7);
         catalog.addView(button("Installera GitHub-källa / modul",()->importRepoDialog(),false));gap(catalog,7);
         LinearLayout savedActions=row();weighted(savedActions,button("Mina källor",()->chooseSource(false),false));weighted(savedActions,button("Hämta alla",()->fetchAll(),false));catalog.addView(savedActions);
@@ -176,9 +189,10 @@ public final class MainActivity extends Activity {
         stop=button("STOPP",()->{bt.stop();intensity.setProgress(0);},false);stop.setTextColor(RED);control.addView(send);gap(control,8);control.addView(stop);setDeviceReady(false);gap(control,8);
         control.addView(text("Stopp försöks när du lämnar sidan. Använd enhetens fysiska avstängning om anslutningen bryts.",12,MUTED));
 
+        buildFiltersPage();
         View divider=new View(this);divider.setBackgroundColor(LINE);root.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
         LinearLayout nav=row();nav.setBackgroundColor(BG);nav.setPadding(dp(6),dp(7),dp(6),dp(5));root.addView(nav,new LinearLayout.LayoutParams(-1,dp(66)));
-        for(int i=0;i<4;i++){final int index=i;LinearLayout item=column();item.setGravity(Gravity.CENTER);item.setPadding(0,dp(4),0,dp(4));item.setContentDescription(NAV[i]);item.setFocusable(true);
+        for(int i=0;i<NAV.length;i++){final int index=i;LinearLayout item=column();item.setGravity(Gravity.CENTER);item.setPadding(0,dp(4),0,dp(4));item.setContentDescription(NAV[i]);item.setFocusable(true);
             NavGlyph glyph=new NavGlyph(i);item.addView(glyph,new LinearLayout.LayoutParams(dp(24),dp(24)));
             TextView label=text(NAV[i],11,MUTED);label.setGravity(Gravity.CENTER);item.addView(label);item.setOnClickListener(v->showPage(index));
             navItems[i]=item;navLabels[i]=label;glyphs[i]=glyph;weighted(nav,item);}
@@ -188,10 +202,101 @@ public final class MainActivity extends Activity {
         if(page==1&&next!=1)pauseVideo();
         if(page==3&&next!=3){bt.stop();intensity.setProgress(0);}
         if(next!=page){View focused=getCurrentFocus();if(focused!=null){((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(focused.getWindowToken(),0);focused.clearFocus();}}
+        if(next==4&&page!=4)loadFilterDraft();
         page=next;pageTitle.setText(NAV[next]);
-        LinearLayout[] pages={libraryPage,videoPage,sourcePage,devicePage};
+        LinearLayout[] pages={libraryPage,videoPage,sourcePage,devicePage,filterPage};
         for(int i=0;i<pages.length;i++){boolean active=i==next;pages[i].setVisibility(active?View.VISIBLE:View.GONE);navItems[i].setBackground(ripple(active?TILE:BG,14));navItems[i].setSelected(active);navLabels[i].setTextColor(active?GREEN:MUTED);glyphs[i].active=active;glyphs[i].invalidate();}
         scroll.post(()->scroll.scrollTo(0,0));
+    }
+    private void loadFilters(){
+        android.content.SharedPreferences prefs=getPreferences(0);
+        try{
+            filters=new VideoFilters(prefs.getInt("filterMin",VideoFilters.DEFAULT_MIN),prefs.getInt("filterMax",0),
+                prefs.getString("filterInclude",""),prefs.getString("filterExclude",""),prefs.getBoolean("filterWordsAll",true),
+                prefs.getBoolean("filterCategoriesAll",false),prefs.getBoolean("filterAllSources",true),
+                prefs.getStringSet("filterSources",Collections.emptySet()),prefs.getInt("filterOrder",0),prefs.getLong("filterSeed",0));
+        }catch(Exception e){filters=VideoFilters.defaults();}
+    }
+    private void persistFilters(){
+        getPreferences(0).edit().putInt("filterMin",filters.minimumMinutes).putInt("filterMax",filters.maximumMinutes)
+            .putString("filterInclude",filters.include).putString("filterExclude",filters.exclude)
+            .putBoolean("filterWordsAll",filters.requireAllWords).putBoolean("filterCategoriesAll",filters.requireAllCategories)
+            .putBoolean("filterAllSources",filters.allSources).putStringSet("filterSources",new HashSet<>(filters.sources))
+            .putInt("filterOrder",filters.order).putLong("filterSeed",filters.seed).apply();
+    }
+    private void updateFilterSummary(){
+        if(filterSummary==null)return;
+        String suffix=filters.include.isEmpty()&&filters.exclude.isEmpty()?"":" · Sökord aktiva";
+        filterSummary.setText(filters.durationLabel()+" · "+filters.sourceLabel()+" · "+VideoFilters.SORT_LABELS[filters.order]+suffix);
+    }
+    private CheckBox check(String label){CheckBox c=new CheckBox(this);c.setText(label);c.setTextColor(TEXT);c.setTextSize(14);c.setMinHeight(dp(44));c.setButtonTintList(android.content.res.ColorStateList.valueOf(GREEN));return c;}
+    private void buildFiltersPage(){
+        LinearLayout length=column();card(filterPage,length);length.addView(title("Videolängd",20));gap(length,5);
+        length.addView(text("Min och max i minuter. 0 eller tomt innebär ingen gräns.",13,MUTED));gap(length,12);
+        LinearLayout bounds=row();LinearLayout minBox=column();minBox.addView(title("Minsta",13));filterMin=field("15");filterMin.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);filterMin.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(5)});minBox.addView(filterMin);
+        LinearLayout maxBox=column();maxBox.addView(title("Högsta",13));filterMax=field("Ingen gräns");filterMax.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);filterMax.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(5)});maxBox.addView(filterMax);weighted(bounds,minBox);weighted(bounds,maxBox);length.addView(bounds);gap(length,9);
+        LinearLayout presets=row();weighted(presets,button("Alla",()->{filterMin.setText("0");filterMax.setText("0");},false));weighted(presets,button("15+",()->{filterMin.setText("15");filterMax.setText("0");},false));weighted(presets,button("30+",()->{filterMin.setText("30");filterMax.setText("0");},false));length.addView(presets);
+
+        gap(filterPage,13);LinearLayout words=column();card(filterPage,words);words.addView(title("Kategorier och sökord",20));gap(words,8);
+        words.addView(title("Kategorier",14));filterCategories=field("Salsa, hiphop, jazz …");filterCategories.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(1500)});words.addView(filterCategories);
+        filterCategoriesAll=check("Alla valda kategorier ska matcha");words.addView(filterCategoriesAll);gap(words,9);
+        words.addView(title("Inkludera ord eller fraser",14));filterInclude=field("Till exempel nybörjare, lektion");filterInclude.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(1500)});words.addView(filterInclude);
+        filterWordsAll=check("Alla inkluderade sökord ska matcha");words.addView(filterWordsAll);gap(words,9);
+        words.addView(title("Uteslut ord eller fraser",14));filterExclude=field("Till exempel reklam, trailer");filterExclude.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(1500)});words.addView(filterExclude);gap(words,6);
+        words.addView(text("Separera med komma. Uteslutna ord går alltid före inkluderade. Matchningen använder titel och dansstil från API:t.",12,MUTED));
+
+        gap(filterPage,13);LinearLayout sourceCard=column();card(filterPage,sourceCard);sourceCard.addView(title("Visa från källor",20));gap(sourceCard,6);
+        filterDraftSourcesLabel=text("Alla källor",14,MUTED);sourceCard.addView(filterDraftSourcesLabel);gap(sourceCard,8);
+        LinearLayout sourceActions=row();pickSourcesButton=button("Välj källor",()->chooseFilterSources(),true);weighted(sourceActions,pickSourcesButton);weighted(sourceActions,button("Alla källor",()->{draftAllSources=true;draftSources.clear();updateDraftSources();},false));sourceCard.addView(sourceActions);
+        gap(sourceCard,6);sourceCard.addView(text("Välj vilka redan hämtade kataloger som får visas. Uppdatera biblioteket för att hämta nya poster.",12,MUTED));
+
+        gap(filterPage,13);LinearLayout ordering=column();card(filterPage,ordering);ordering.addView(title("Sortera resultat",20));gap(ordering,8);
+        filterOrder=new Spinner(this);ArrayAdapter<String> sortAdapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,VideoFilters.SORT_LABELS);
+        sortAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);filterOrder.setAdapter(sortAdapter);filterOrder.setMinimumHeight(dp(48));filterOrder.setBackground(bordered(TILE,12));ordering.addView(filterOrder);
+        gap(filterPage,14);filterPage.addView(button("Spara och visa resultat",()->saveFilterDraft(),true));gap(filterPage,7);filterPage.addView(button("Återställ till standard",()->resetFilters(),false));
+        gap(filterPage,11);filterPage.addView(text("Katalogen måste fortfarande innehålla kompatibelt, klassificerat icke-sexuellt dansinnehåll och en giltig videolänk. Filtren kan inte ändra den grundkontrollen.",12,MUTED));
+    }
+    private void loadFilterDraft(){
+        filterMin.setText(String.valueOf(filters.minimumMinutes));filterMax.setText(filters.maximumMinutes==0?"":String.valueOf(filters.maximumMinutes));
+        filterCategories.setText(category.getText().toString());filterInclude.setText(filters.include);filterExclude.setText(filters.exclude);
+        filterWordsAll.setChecked(filters.requireAllWords);filterCategoriesAll.setChecked(filters.requireAllCategories);
+        filterOrder.setSelection(filters.order);draftAllSources=filters.allSources;draftSources=new LinkedHashSet<>(filters.sources);updateDraftSources();
+    }
+    private void updateDraftSources(){filterDraftSourcesLabel.setText(draftAllSources?"Alla källor":draftSources.isEmpty()?"Inga valda källor":draftSources.size()+" källor valda");}
+    private String sourceName(String id){
+        if(COMMONS_ID.equals(id))return "Wikimedia Commons";
+        for(Source source:sources)if(source.url.equals(id))return source.name;
+        try{return new java.net.URL(id).getHost();}catch(Exception e){return "Videokälla";}
+    }
+    private void chooseFilterSources(){
+        LinkedHashMap<String,String> available=new LinkedHashMap<>();available.put(COMMONS_ID,"Wikimedia Commons");
+        for(Source source:sources)available.put(source.url,source.name);
+        for(Catalog.Entry entry:allEntries)if(!entry.originId.isEmpty())available.putIfAbsent(entry.originId,entry.originName);
+        for(String id:draftSources)available.putIfAbsent(id,sourceName(id));
+        if(!endpoint.getText().toString().trim().isEmpty()){String id=endpoint.getText().toString().trim();try{Catalog.secureUrl(id);available.putIfAbsent(id,sourceName(id));}catch(Exception ignored){}}
+        ArrayList<String> ids=new ArrayList<>(available.keySet());String[] labels=available.values().toArray(new String[0]);boolean[] checked=new boolean[ids.size()];
+        for(int i=0;i<ids.size();i++)checked[i]=draftAllSources||draftSources.contains(ids.get(i));
+        new android.app.AlertDialog.Builder(this).setTitle("Välj videokällor").setMultiChoiceItems(labels,checked,(d,which,selected)->checked[which]=selected)
+            .setNegativeButton("Avbryt",null).setPositiveButton("Använd",(d,w)->{
+                draftAllSources=false;draftSources.clear();for(int i=0;i<ids.size();i++)if(checked[i])draftSources.add(ids.get(i));updateDraftSources();
+            }).show();
+    }
+    private static int parseMinutes(EditText field){
+        String value=field.getText().toString().trim();if(value.isEmpty())return 0;
+        try{return Integer.parseInt(value);}catch(NumberFormatException e){throw new IllegalArgumentException("Ange minuter som heltal mellan 0 och 14400.");}
+    }
+    private void saveFilterDraft(){
+        try{
+            filters=new VideoFilters(parseMinutes(filterMin),parseMinutes(filterMax),filterInclude.getText().toString().trim(),filterExclude.getText().toString().trim(),
+                filterWordsAll.isChecked(),filterCategoriesAll.isChecked(),draftAllSources,draftSources,filterOrder.getSelectedItemPosition(),new Random().nextLong());
+            persistFilters();updateFilterSummary();String active=String.join(", ",CategoryFilters.parse(filterCategories.getText().toString()));
+            // The library field and advanced form share one saved category filter.
+            category.setText(active);if(allEntries.isEmpty())applyCategory();showPage(0);
+        }catch(Exception e){Toast.makeText(this,message(e),Toast.LENGTH_LONG).show();}
+    }
+    private void resetFilters(){
+        filters=VideoFilters.defaults();persistFilters();updateFilterSummary();category.setText("");if(allEntries.isEmpty())applyCategory();loadFilterDraft();
+        Toast.makeText(this,"Standardfilter återställda. Sparade kategorier finns kvar.",Toast.LENGTH_SHORT).show();
     }
     private void loadCategories(){
         try{org.json.JSONArray a=new org.json.JSONArray(getPreferences(0).getString("savedCategories","[]"));for(int i=0;i<a.length()&&savedCategories.size()<CategoryFilters.MAX;i++){String value=a.getString(i);if(!value.isEmpty()&&!CategoryFilters.has(savedCategories,value))savedCategories.add(value);}}
@@ -245,7 +350,7 @@ public final class MainActivity extends Activity {
                 GithubCatalog.Resolved result=GithubCatalog.resolve(raw);
                 ui.post(()->{if(closed||epoch!=fetchEpoch)return;setFeedStatus("Kompatibel GitHub-källa hittad.");
                     new android.app.AlertDialog.Builder(this).setTitle((result.mapping!=null?"Installera modul: ":"Lägg till ")+result.name)
-                        .setMessage(result.kind+" från "+result.repo+"\n\n"+result.url+(result.mapping==null?"":"\n\nModulens fältmappning:\n"+result.mapping.toString())+"\n\nEndast granskad dansvideo på minst 15 minuter visas. Ingen extern kod körs.")
+                        .setMessage(result.kind+" från "+result.repo+"\n\n"+result.url+(result.mapping==null?"":"\n\nModulens fältmappning:\n"+result.mapping.toString())+"\n\nEndast kvalificerade icke-sexuella dansvideor visas enligt dina filter. Ingen extern kod körs.")
                         .setNegativeButton("Avbryt",null).setPositiveButton(result.mapping==null?"Spara och hämta":"Godkänn modul",(d,w)->{
                             for(int i=sources.size()-1;i>=0;i--)if(sources.get(i).url.equals(result.url))sources.remove(i);
                             sources.add(new Source(result.name,result.url,result.mapping));persistSources();endpoint.setText(result.url);fetch();
@@ -296,7 +401,7 @@ public final class MainActivity extends Activity {
                 mapping.put("duration_unit",unitKeys[units.getSelectedItemPosition()]);CatalogModule module=new CatalogModule(mapping);org.json.JSONArray normalized=module.normalize(doc);
                 String label=name.getText().toString().trim();final String labelFinal=label.isEmpty()?"Video-API":label;
                 new android.app.AlertDialog.Builder(this).setTitle("Spara API-adapter")
-                    .setMessage("API:et innehåller "+normalized.length()+" poster som matchar grundfiltren i det hämtade svaret. Endast direkta HTTPS-videolänkar kan spelas. Spara modulen i Danzlab?")
+                    .setMessage("API:et innehåller "+normalized.length()+" klassificerade dansposter med känd längd i det hämtade svaret. Endast direkta HTTPS-videolänkar kan spelas. Spara modulen i Danzlab?")
                     .setNegativeButton("Tillbaka",null).setPositiveButton("Godkänn och spara",(x,y)->{
                         for(int i=sources.size()-1;i>=0;i--)if(sources.get(i).url.equals(url))sources.remove(i);
                         sources.add(new Source(labelFinal,url,module.mapping));persistSources();endpoint.setText(url);dialog.dismiss();fetch();
@@ -420,7 +525,11 @@ public final class MainActivity extends Activity {
                 Source source=sources.get(n);
                 if(deleting){new android.app.AlertDialog.Builder(this).setTitle("Ta bort "+source.name+"?")
                     .setMessage("Källan tas bara bort från din sparade lista.").setNegativeButton("Avbryt",null)
-                    .setPositiveButton("Ta bort",(x,y)->{sources.remove(source);persistSources();setFeedStatus("Källan borttagen.");}).show();}
+                    .setPositiveButton("Ta bort",(x,y)->{sources.remove(source);persistSources();++fetchEpoch;allEntries.removeIf(entry->source.url.equals(entry.originId));
+                        if(endpoint.getText().toString().trim().equals(source.url)){endpoint.setText("");getPreferences(0).edit().remove("endpoint").apply();}
+                        if(filters.sources.contains(source.url)){Set<String> remaining=new LinkedHashSet<>(filters.sources);remaining.remove(source.url);
+                            filters=new VideoFilters(filters.minimumMinutes,filters.maximumMinutes,filters.include,filters.exclude,filters.requireAllWords,filters.requireAllCategories,filters.allSources,remaining,filters.order,filters.seed);persistFilters();updateFilterSummary();}
+                        applyCategory();setFeedStatus("Källan borttagen.");}).show();}
                 else {endpoint.setText(source.url);fetch();}
             }).setNegativeButton("Stäng",null);
         if(!deleting)dialog.setNeutralButton("Ta bort", (d,w)->chooseSource(true));
@@ -430,18 +539,16 @@ public final class MainActivity extends Activity {
         final ArrayList<Source> saved=new ArrayList<>(sources);final int epoch=++fetchEpoch;
         setFeedStatus("Hämtar Wikimedia och "+saved.size()+" sparade källor…");
         worker.execute(()->{
-            LinkedHashMap<String,Catalog.Entry> merged=new LinkedHashMap<>();int failed=0;
-            try{for(Catalog.Entry entry:CommonsCatalog.fetch())merged.putIfAbsent(entry.url,entry);}catch(Exception e){failed++;}
-            for(Source source:saved){try{for(Catalog.Entry entry:Catalog.fetch(source.url,source.mapping))merged.putIfAbsent(entry.url,entry);}catch(Exception e){failed++;}}
-            ArrayList<Catalog.Entry> result=new ArrayList<>(merged.values());
-            result.sort(Comparator.comparingLong((Catalog.Entry entry)->entry.seconds).reversed().thenComparing(entry->entry.title,String.CASE_INSENSITIVE_ORDER));
+            ArrayList<Catalog.Entry> result=new ArrayList<>();int failed=0;
+            try{for(Catalog.Entry entry:CommonsCatalog.fetch())result.add(entry.withOrigin(COMMONS_ID,"Wikimedia Commons"));}catch(Exception e){failed++;}
+            for(Source source:saved){try{for(Catalog.Entry entry:Catalog.fetch(source.url,source.mapping))result.add(entry.withOrigin(source.url,source.name));}catch(Exception e){failed++;}}
             final int errors=failed;ui.post(()->{if(closed||epoch!=fetchEpoch)return;replaceCatalog(result);if(errors>0)setFeedStatus(feedStatus.getText()+" · "+errors+" källor misslyckades.");});
         });
     }
     private void fetchCommons(){
         final int epoch=++fetchEpoch;setFeedStatus("Hämtar fria dansvideor från Wikimedia…");
         worker.execute(()->{
-            try{ArrayList<Catalog.Entry> result=CommonsCatalog.fetch();ui.post(()->{if(!closed&&epoch==fetchEpoch)replaceCatalog(result);});}
+            try{ArrayList<Catalog.Entry> result=tagOrigin(CommonsCatalog.fetch(),COMMONS_ID,"Wikimedia Commons");ui.post(()->{if(!closed&&epoch==fetchEpoch)replaceCatalog(result);});}
             catch(Exception e){ui.post(()->{if(!closed&&epoch==fetchEpoch)setFeedStatus("Wikimedia kunde inte nås. Tryck Gratis dansvideor för att försöka igen.");});}
         });
     }
@@ -458,35 +565,45 @@ public final class MainActivity extends Activity {
     private void fetch(){
         String url=endpoint.getText().toString().trim(); final int epoch=++fetchEpoch;
         org.json.JSONObject selectedMapping=null;for(Source source:sources)if(source.url.equals(url)){selectedMapping=source.mapping;break;}
-        final org.json.JSONObject mapping=selectedMapping;
+        final org.json.JSONObject mapping=selectedMapping;final String originName=sourceName(url);
         setFeedStatus("Hämtar katalog…");
         worker.execute(()->{
-            try{ArrayList<Catalog.Entry> results=Catalog.fetch(url,mapping);ui.post(()->{if(closed||epoch!=fetchEpoch)return;replaceCatalog(results);getPreferences(0).edit().putString("endpoint",url).apply();});}
+            try{ArrayList<Catalog.Entry> results=tagOrigin(Catalog.fetch(url,mapping),url,originName);ui.post(()->{if(closed||epoch!=fetchEpoch)return;replaceCatalog(results);getPreferences(0).edit().putString("endpoint",url).apply();});}
             catch(Exception e){ui.post(()->{if(!closed&&epoch==fetchEpoch)setFeedStatus("Kunde inte hämta katalogen: "+e.getMessage());});}
         });
+    }
+    private static ArrayList<Catalog.Entry> tagOrigin(ArrayList<Catalog.Entry> entries,String id,String name){
+        ArrayList<Catalog.Entry> out=new ArrayList<>(entries.size());for(Catalog.Entry entry:entries)out.add(entry.withOrigin(id,name));return out;
     }
     private void replaceCatalog(ArrayList<Catalog.Entry> result){
         allEntries.clear();allEntries.addAll(result);applyCategory();
     }
     private void applyCategory(){
         String prior=selected>=0&&selected<list.size()?list.get(selected).url:null;
-        list.clear();String query=String.join(", ",CategoryFilters.parse(category.getText().toString()));
-        for(Catalog.Entry entry:allEntries)if(RustCore.category(entry.title,entry.style,query))list.add(entry);
+        list.clear();ArrayList<String> categories=CategoryFilters.parse(category.getText().toString());
+        LinkedHashSet<String> seen=new LinkedHashSet<>(),unique=new LinkedHashSet<>();
+        for(Catalog.Entry entry:allEntries){unique.add(entry.url);
+            if(!filters.allows(entry))continue;
+            if(!VideoFilters.matches(categories,filters.requireAllCategories,q->RustCore.category(entry.title,entry.style,q)))continue;
+            if(seen.add(entry.url))list.add(entry);
+        }
+        filters.sort(list);
         selected=-1;entries.removeAllViews();
         for(int i=0;i<list.size();i++)if(list.get(i).url.equals(prior)){selected=i;break;}
         if(selected<0){releasePlayer();currentTitle.setText("Välj en dansvideo");creditText.setVisibility(View.GONE);sourceInfo.setVisibility(View.GONE);mediaStatus.setText("Spela en dansvideo från biblioteket");}
-        String status=allEntries.isEmpty()?"Inga granskade klipp på minst 15 minuter.":list.isEmpty()?"Inga videor matchar kategorin.":list.size()+" av "+allEntries.size()+" dansvideor · 15+ min";
+        if(selected>=0&&prepared&&player!=null&&!filters.allowsMillis(player.getDuration())){releasePlayer();mediaStatus.setText("Videons faktiska längd matchar inte ditt längdfilter.");}
+        String status=allEntries.isEmpty()?"Inga klassificerade dansklipp i hämtade källor.":list.isEmpty()?"Inga videor matchar dina filter.":list.size()+" av "+unique.size()+" dansvideor · "+filters.durationLabel();
         libraryStatus.setText(status);setFeedStatus(status);
         for(int i=0;i<list.size();i++){final int index=i;Catalog.Entry e=list.get(i);gap(entries,9);
             LinearLayout item=row();item.setBackground(ripple(TILE,16));item.setPadding(dp(12),dp(12),dp(12),dp(12));item.setMinimumHeight(dp(78));item.setFocusable(true);item.setOnClickListener(v->choose(index));
             TextView icon=text("▶",19,GREEN);icon.setGravity(Gravity.CENTER);icon.setBackground(shape(BG,12));item.addView(icon,new LinearLayout.LayoutParams(dp(48),dp(48)));
             LinearLayout info=column();LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(12),0,dp(8),0);item.addView(info,lp);
             TextView name=title(e.title,15);name.setMaxLines(3);name.setEllipsize(android.text.TextUtils.TruncateAt.END);info.addView(name);
-            info.addView(text(e.duration()+(e.style.isEmpty()?"":"  ·  "+e.style),12,MUTED));item.addView(text("›",24,MUTED));entries.addView(item,new LinearLayout.LayoutParams(-1,-2));}
+            info.addView(text(e.duration()+(e.style.isEmpty()?"":"  ·  "+e.style)+(e.originName.isEmpty()?"":"\n"+e.originName),12,MUTED));item.addView(text("›",24,MUTED));entries.addView(item,new LinearLayout.LayoutParams(-1,-2));}
     }
     private void chooseClipDialog(){
         if(list.isEmpty()){new android.app.AlertDialog.Builder(this).setTitle("Inga klipp i listan")
-            .setMessage("Hämta gratis dansvideor eller ändra din kategori.").setPositiveButton("Hämta gratis", (d,w)->fetchCommons()).setNegativeButton("Stäng",null).show();return;}
+            .setMessage("Hämta gratis dansvideor eller ändra dina filter.").setPositiveButton("Hämta gratis", (d,w)->fetchCommons()).setNegativeButton("Stäng",null).show();return;}
         String[] clips=new String[list.size()];for(int i=0;i<clips.length;i++){Catalog.Entry e=list.get(i);clips[i]=e.title+" · "+e.duration();}
         new android.app.AlertDialog.Builder(this).setTitle("Välj dansvideo").setItems(clips,(d,n)->choose(n)).setNegativeButton("Stäng",null).show();
     }
@@ -498,7 +615,7 @@ public final class MainActivity extends Activity {
         try{
             m.setDataSource(entry.url);m.setSurface(surface);
             m.setOnPreparedListener(p->{if(player!=p)return;
-                if(p.getDuration()<15*60*1000){releasePlayer();mediaStatus.setText("Videon är kortare än 15 min eller saknar känd längd.");return;}
+                if(!filters.allowsMillis(p.getDuration())){releasePlayer();mediaStatus.setText("Videons faktiska längd matchar inte ditt längdfilter eller är okänd.");return;}
                 prepared=true;fitVideo();videoPlaceholder.setVisibility(View.GONE);timeLabel.setText("0:00 / "+clock(p.getDuration()));seek.setProgress(0);mediaStatus.setText(entry.duration()+" · Klar att spela");play.setText("Spela");
             });
             m.setOnVideoSizeChangedListener((p,w,h)->{if(player==p)fitVideo();});
