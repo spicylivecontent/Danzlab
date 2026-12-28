@@ -31,8 +31,13 @@ jobs:
           cargo test --manifest-path api/Cargo.toml
       - name: APK
         run: bash tools/build_android.sh
+      - name: Verify and name APK
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/.*libdanslab.so'
+          cp app/build/outputs/apk/debug/app-debug.apk Danzlab.apk
       - uses: actions/upload-artifact@v4
         with:
           name: DansLab-Android-demo
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: Danzlab.apk
           if-no-files-found: error

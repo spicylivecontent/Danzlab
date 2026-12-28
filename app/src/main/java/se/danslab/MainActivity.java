@@ -19,6 +19,10 @@ public final class MainActivity extends Activity {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final ArrayList<Catalog.Entry> list=new ArrayList<>();
+    private final ArrayList<Source> sources=new ArrayList<>();
+    private static final class Source {
+        final String name,url; Source(String n,String u){name=n;url=u;}
+    }
     private LinearLayout root, videoPage, devicePage, entries, devices;
     private EditText endpoint, token;
     private TextView feedStatus, currentTitle, mediaStatus, audioStatus, deviceStatus, levelLabel, motionText, soundText, bpmText;
@@ -33,7 +37,7 @@ public final class MainActivity extends Activity {
     private final Runnable tick=new Runnable() { public void run() { if(foreground && !closed){ updateVideo(); ui.postDelayed(this,180); } } };
     @Override public void onCreate(Bundle b) {
         super.onCreate(b); getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG);
-        bt=ToyBridge.create(this); buildUI();
+        bt=ToyBridge.create(this); loadSources(); buildUI();
     }
     private int dp(float x){return Math.round(x*getResources().getDisplayMetrics().density);}
     private GradientDrawable shape(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
@@ -82,7 +86,17 @@ public final class MainActivity extends Activity {
         catalog.addView(text("Dansvideor · 15+ min",20,TEXT));gap(catalog,6);
         endpoint=field("https://din-server.se/v1/videos");endpoint.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
         endpoint.setText(getPreferences(0).getString("endpoint",""));catalog.addView(endpoint);
-        gap(catalog,8);catalog.addView(button("Hämta katalog",()->fetch(),true));gap(catalog,8);
+        gap(catalog,8);
+        LinearLayout sourceActions=row();
+        weighted(sourceActions,button("Hämta",()->fetch(),true));
+        weighted(sourceActions,button("Spara källa",()->saveSource(),false));
+        catalog.addView(sourceActions);gap(catalog,6);
+        LinearLayout savedActions=row();
+        weighted(savedActions,button("Mina källor",()->chooseSource(false),false));
+        weighted(savedActions,button("Hämta alla",()->fetchAll(),false));
+        catalog.addView(savedActions);gap(catalog,6);
+        catalog.addView(text("Klistra in en HTTPS-adress till ett kompatibelt dansvideo-API. Spara sedan källan.",12,MUTED));
+        gap(catalog,8);
         feedStatus=text("Anslut ett kompatibelt, granskat dansvideo-API.",13,MUTED);catalog.addView(feedStatus);entries=column();catalog.addView(entries);
         LinearLayout deviceCard=column();card(devicePage,deviceCard);deviceCard.addView(text("Solace Pro • Bluetooth",20,TEXT));gap(deviceCard,8);
         deviceStatus=text(bt.available()?"Inte ansluten.":"SDK saknas – endast videoläge i denna version.",14,MUTED);deviceCard.addView(deviceStatus);gap(deviceCard,8);
@@ -102,6 +116,61 @@ public final class MainActivity extends Activity {
     private void showPage(boolean device){
         if(device){pauseVideo();videoPage.setVisibility(View.GONE);devicePage.setVisibility(View.VISIBLE);}
         else {bt.stop();intensity.setProgress(0);devicePage.setVisibility(View.GONE);videoPage.setVisibility(View.VISIBLE);}
+    }
+    private void loadSources(){
+        try{
+            org.json.JSONArray a=new org.json.JSONArray(getPreferences(0).getString("sources","[]"));
+            for(int i=0;i<a.length();i++){
+                org.json.JSONObject o=a.getJSONObject(i);
+                sources.add(new Source(o.getString("name"),o.getString("url")));
+            }
+        }catch(Exception ignored){sources.clear();}
+    }
+    private void persistSources(){
+        org.json.JSONArray a=new org.json.JSONArray();
+        for(Source source:sources){org.json.JSONObject o=new org.json.JSONObject();try{o.put("name",source.name);o.put("url",source.url);a.put(o);}catch(Exception ignored){}}
+        getPreferences(0).edit().putString("sources",a.toString()).apply();
+    }
+    private void saveSource(){
+        String raw=endpoint.getText().toString().trim();final String url;
+        try{url=Catalog.secureUrl(raw).toString();}catch(Exception e){feedStatus.setText("Klistra först in en giltig HTTPS-adress.");return;}
+        EditText name=field("Namn på källan");
+        try{name.setText(new java.net.URL(url).getHost());}catch(Exception ignored){}
+        LinearLayout content=column();content.setPadding(dp(20),dp(10),dp(20),0);content.addView(name);
+        new android.app.AlertDialog.Builder(this).setTitle("Spara videokälla").setView(content)
+            .setMessage("Källan måste vara ett granskat dansvideo-API i kompatibelt format.")
+            .setNegativeButton("Avbryt",null).setPositiveButton("Spara",(d,w)->{
+                String label=name.getText().toString().trim();if(label.isEmpty())label=url;
+                for(int i=sources.size()-1;i>=0;i--)if(sources.get(i).url.equals(url))sources.remove(i);
+                sources.add(new Source(label,url));persistSources();feedStatus.setText("Källan sparad: "+label);
+            }).show();
+    }
+    private void chooseSource(boolean deleting){
+        if(sources.isEmpty()){feedStatus.setText("Inga sparade källor. Klistra in en API-adress och tryck Spara källa.");return;}
+        String[] labels=new String[sources.size()];for(int i=0;i<labels.length;i++)labels[i]=sources.get(i).name+"\n"+sources.get(i).url;
+        android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(this)
+            .setTitle(deleting?"Ta bort videokälla":"Mina videokällor")
+            .setItems(labels,(d,n)->{
+                Source source=sources.get(n);
+                if(deleting){new android.app.AlertDialog.Builder(this).setTitle("Ta bort "+source.name+"?")
+                    .setMessage("Källan tas bara bort från din sparade lista.").setNegativeButton("Avbryt",null)
+                    .setPositiveButton("Ta bort",(x,y)->{sources.remove(source);persistSources();feedStatus.setText("Källan borttagen.");}).show();}
+                else {endpoint.setText(source.url);fetch();}
+            }).setNegativeButton("Stäng",null);
+        if(!deleting)dialog.setNeutralButton("Ta bort", (d,w)->chooseSource(true));
+        dialog.show();
+    }
+    private void fetchAll(){
+        if(sources.isEmpty()){feedStatus.setText("Spara minst en videokälla först.");return;}
+        final ArrayList<Source> saved=new ArrayList<>(sources);final int epoch=++fetchEpoch;
+        feedStatus.setText("Hämtar "+saved.size()+" sparade källor…");
+        worker.execute(()->{
+            LinkedHashMap<String,Catalog.Entry> merged=new LinkedHashMap<>();int failed=0;
+            for(Source source:saved){try{for(Catalog.Entry entry:Catalog.fetch(source.url))merged.putIfAbsent(entry.url,entry);}catch(Exception e){failed++;}}
+            ArrayList<Catalog.Entry> result=new ArrayList<>(merged.values());
+            result.sort(Comparator.comparingLong((Catalog.Entry entry)->entry.seconds).reversed().thenComparing(entry->entry.title,String.CASE_INSENSITIVE_ORDER));
+            final int errors=failed;ui.post(()->{if(closed||epoch!=fetchEpoch)return;replaceCatalog(result);if(errors>0)feedStatus.append(" · "+errors+" källor misslyckades.");});
+        });
     }
     private void fetch(){
         String url=endpoint.getText().toString().trim(); final int epoch=++fetchEpoch;
