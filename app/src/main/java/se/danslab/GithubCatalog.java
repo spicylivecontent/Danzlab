@@ -51,6 +51,27 @@ final class GithubCatalog {
         }
         throw new IOException("Repot saknar ett kompatibelt danzlab.json eller catalog.json. Källkodsprojekt behöver ett publicerat dansvideo-API.");
     }
+    static boolean isContentsAddress(String endpoint) {
+        try{
+            java.net.URI u=new java.net.URI(endpoint);
+            return "https".equalsIgnoreCase(u.getScheme())&&"api.github.com".equalsIgnoreCase(u.getHost())&&
+                u.getRawPath()!=null&&u.getRawPath().startsWith("/repos/")&&u.getRawPath().contains("/contents/");
+        }catch(Exception e){return false;}
+    }
+    static Object fetchPublicCatalog(String endpoint) throws Exception {
+        java.net.URI u=Catalog.secureUrl(endpoint).toURI();
+        if(u.getPort()!=-1||u.getRawQuery()!=null||!"api.github.com".equalsIgnoreCase(u.getHost()))
+            throw new IOException("Ogiltig GitHub-katalogadress.");
+        String[] parts=u.getRawPath().split("/",5);
+        // /repos/{owner}/{repo}/contents/{path}; split the tail explicitly.
+        if(parts.length!=5||!"repos".equals(parts[1])||!parts[4].startsWith("contents/"))
+            throw new IOException("Ogiltig GitHub-katalogadress.");
+        GithubRepoLink repo=GithubRepoLink.parse(parts[2]+"/"+parts[3]);
+        String path=parts[4].substring("contents/".length());
+        FileData data=file(repo,path);
+        if(data==null)throw new IOException("GitHub-katalogen hittades inte.");
+        return data.doc;
+    }
     private static FileData file(GithubRepoLink repo,String path) throws Exception {
         if(!GithubRepoLink.safeJsonPath(path))throw new IOException("Ogiltig katalogfil i manifestet.");
         String endpoint="https://api.github.com/repos/"+repo.slug()+"/contents/"+path;
@@ -71,6 +92,7 @@ final class GithubCatalog {
         byte[] bytes=Base64.decode(x.getString("content"),Base64.DEFAULT);
         if(bytes.length!=size||bytes.length>MAX_BYTES)throw new IOException("Ogiltig katalogfil.");
         Object doc=new JSONTokener(new String(bytes,StandardCharsets.UTF_8)).nextValue();
-        return new FileData(download.toString(),doc);
+        // Persist the stable Contents API address, not the potentially temporary raw download URL.
+        return new FileData(endpoint,doc);
     }
 }

@@ -59,7 +59,8 @@ final class Catalog {
         entries.sort(java.util.Comparator.comparingLong((Entry entry)->entry.seconds).reversed().thenComparing(entry->entry.title,String.CASE_INSENSITIVE_ORDER));
     }
     static ArrayList<Entry> fetch(String endpoint) throws Exception {
-        JSONArray items=videoArray(fetchDocument(endpoint));
+        Object data=GithubCatalog.isContentsAddress(endpoint)?GithubCatalog.fetchPublicCatalog(endpoint):fetchDocument(endpoint);
+        JSONArray items=videoArray(data);
         ArrayList<Entry> result=new ArrayList<>();
         for(int i=0;i<items.length()&&result.size()<500;i++){
             JSONObject v=items.optJSONObject(i);if(v==null)continue;
