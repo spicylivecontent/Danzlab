@@ -79,6 +79,7 @@ public final class MainActivity extends Activity {
             public void onStopTrackingTouch(SeekBar s){dragging=false;if(prepared&&player!=null){try{player.seekTo((int)((long)player.getDuration()*s.getProgress()/1000));resetMetrics();}catch(Exception ignored){}}}
         });
         LinearLayout controls=row();weighted(controls,button("‹ Föreg.",()->choose(selected-1),false));play=button("Spela",()->togglePlayback(),true);weighted(controls,play);weighted(controls,button("Nästa ›",()->choose(selected+1),false));playerCard.addView(controls);
+        gap(playerCard,7);playerCard.addView(button("Välj dansvideo",()->chooseClipDialog(),false));
         gap(videoPage,12);
         LinearLayout analysis=column();card(videoPage,analysis);analysis.addView(text("Rörelse & ljud",20,TEXT));gap(analysis,10);
         motionText=text("Rörelsegrad  —",14,MUTED);analysis.addView(motionText);motionBar=meter();analysis.addView(motionBar);
@@ -223,6 +224,12 @@ public final class MainActivity extends Activity {
         selected=-1;entries.removeAllViews();currentTitle.setText("Välj en dansvideo");creditText.setVisibility(View.GONE);sourceInfo.setVisibility(View.GONE);
         feedStatus.setText(allEntries.isEmpty()?"Inga granskade klipp på minst 15 minuter.":list.isEmpty()?"Inga videor matchar kategorin.":list.size()+" av "+allEntries.size()+" dansvideor");
         for(int i=0;i<list.size();i++){final int index=i;Catalog.Entry e=list.get(i);gap(entries,8);Button b=button(e.title+"   ·   "+e.duration()+(e.style.isEmpty()?"":"   ·   "+e.style),()->choose(index),false);b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);entries.addView(b);}
+    }
+    private void chooseClipDialog(){
+        if(list.isEmpty()){new android.app.AlertDialog.Builder(this).setTitle("Inga klipp i listan")
+            .setMessage("Hämta gratis dansvideor eller ändra din kategori.").setPositiveButton("Hämta gratis", (d,w)->fetchCommons()).setNegativeButton("Stäng",null).show();return;}
+        String[] clips=new String[list.size()];for(int i=0;i<clips.length;i++){Catalog.Entry e=list.get(i);clips[i]=e.title+" · "+e.duration();}
+        new android.app.AlertDialog.Builder(this).setTitle("Välj dansvideo").setItems(clips,(d,n)->choose(n)).setNegativeButton("Stäng",null).show();
     }
     private void choose(int i){if(i<0||i>=list.size())return;selected=i;loadSelected();}
     private void loadSelected(){

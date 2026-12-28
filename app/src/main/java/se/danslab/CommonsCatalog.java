@@ -39,7 +39,7 @@ final class CommonsCatalog {
                     URL media=Catalog.secureUrl(info.getString("url"));
                     if(!"upload.wikimedia.org".equalsIgnoreCase(media.getHost()))continue;
                     String pageUrl="https://commons.wikimedia.org/wiki/File:"+URLEncoder.encode(r.file.replace(' ','_'),"UTF-8").replace("+","%20");
-                    list.add(new Catalog.Entry(r.title,media.toString(),r.style,(long)duration,
+                    list.add(new Catalog.Entry(r.title,media.toString(),r.style,Math.round(duration),
                         r.credit+" · "+r.license+" · Wikimedia Commons",pageUrl,r.licenseUrl));
                 }catch(Exception ignored){}
             }
