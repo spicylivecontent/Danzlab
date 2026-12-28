@@ -4,6 +4,45 @@ pub fn visible_duration(duration_ms: i64, minimum_minutes: i32) -> bool {
     duration_ms >= 0 && duration_ms >= i64::from(minimum_minutes.max(0)) * 60_000
 }
 
+/// Match approved dance catalog metadata; never infer or override content class.
+/// Multiple comma-separated categories use OR.
+fn normalized(s: &str) -> String {
+    s.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")
+}
+fn phrase_matches(haystack: &str, phrase: &str) -> bool {
+    format!(" {haystack} ").contains(&format!(" {phrase} "))
+}
+const CATEGORY_GROUPS: &[&[&str]] = &[
+    &["hiphop", "hip hop", "streetdance", "street dance", "street"],
+    &["salsa", "salsa dance"],
+    &["bachata", "bachata dance"],
+    &["balett", "ballet", "classical ballet"],
+    &["modern dans", "modern dance", "contemporary", "contemporary dance", "nutida dans"],
+    &["jazz", "jazzdans", "jazz dance"],
+    &["swing", "lindy hop", "lindy", "east coast swing"],
+    &["folkdans", "folk dance", "folklore"],
+    &["ballroom", "tävlingsdans", "sällskapsdans", "social dance", "partner dance"],
+    &["vals", "waltz"],
+    &["tango", "argentinsk tango", "argentine tango"],
+    &["breakdance", "breaking", "break dance", "b boy", "b girl"],
+    &["k pop", "kpop", "kpop dance"],
+    &["line dance", "linedance", "linedans"],
+    &["danspass", "dance workout", "dance fitness", "dance class", "dansklass"],
+];
+pub fn matches_category(title: &str, style: &str, query: &str) -> bool {
+    let haystack = normalized(&format!("{style} {title}"));
+    if query.trim().is_empty() { return true; }
+    query.split(|c| c == ',' || c == ';').map(normalized).filter(|q| !q.is_empty()).any(|q| {
+        if ["alla", "all", "dans", "dance"].contains(&q.as_str()) { return true; }
+        if let Some(group) = CATEGORY_GROUPS.iter().find(|g| g.contains(&q.as_str())) {
+            group.iter().any(|synonym| phrase_matches(&haystack, synonym))
+        } else {
+            phrase_matches(&haystack, &q)
+        }
+    })
+}
+
 fn luminance(pixel: i32) -> f64 {
     let p = pixel as u32;
     (0.2126 * ((p >> 16) & 255) as f64)
@@ -80,7 +119,7 @@ impl AudioAnalysis {
 #[cfg(target_os = "android")]
 mod android {
     use super::*;
-    use jni::{JNIEnv, objects::{JClass, JIntArray, JByteArray}, sys::{jint, jlong, jboolean, jintArray}};
+    use jni::{JNIEnv, objects::{JClass, JIntArray, JByteArray, JString}, sys::{jint, jlong, jboolean, jintArray}};
     use std::{ptr, sync::{Mutex, OnceLock}};
     static AUDIO: OnceLock<Mutex<AudioAnalysis>> = OnceLock::new();
     fn audio() -> &'static Mutex<AudioAnalysis> { AUDIO.get_or_init(|| Mutex::new(AudioAnalysis::default())) }
@@ -109,6 +148,13 @@ mod android {
     #[no_mangle]
     pub extern "system" fn Java_se_danslab_RustCore_resetAudio(_: JNIEnv, _: JClass) {
         if let Ok(mut state) = audio().lock() { *state = AudioAnalysis::default(); }
+    }
+    #[no_mangle]
+    pub extern "system" fn Java_se_danslab_RustCore_category(mut env: JNIEnv, _: JClass, title: JString, style: JString, query: JString) -> jboolean {
+        let title: String = match env.get_string(&title) { Ok(s) => s.into(), Err(_) => return 0 };
+        let style: String = match env.get_string(&style) { Ok(s) => s.into(), Err(_) => return 0 };
+        let query: String = match env.get_string(&query) { Ok(s) => s.into(), Err(_) => return 0 };
+        matches_category(&title, &style, &query) as jboolean
     }
     #[no_mangle]
     pub extern "system" fn Java_se_danslab_RustCore_visible(_: JNIEnv, _: JClass, duration: jlong, min: jint) -> jboolean {
@@ -142,6 +188,13 @@ mod tests {
             last = a.analyze(if i % 10 == 0 { &[220;64] } else { &[128;64] }, i * 50);
         }
         assert_eq!(last[2], 120);
+    }
+    #[test] fn categories_match_synonyms_and_multiple_queries() {
+        assert!(matches_category("Dance lesson", "Hip-hop", "hiphop"));
+        assert!(matches_category("Classical Ballet", "", "balett"));
+        assert!(matches_category("Salsa class", "", "jazz, salsa"));
+        assert!(!matches_category("Jazz class", "", "salsa, hiphop"));
+        assert!(matches_category("Jazz class", "", "alla"));
     }
     #[test] fn filters_long_clips() {
         assert!(visible_duration(300_000, 5));

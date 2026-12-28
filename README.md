@@ -45,7 +45,7 @@ En post i manifestet:
 Länken ovan är en platshållare, inte en riktig video. Android kräver en direkt spelbar HTTPS-länk och API-formatet `{"videos":[...]}`.
 
 ## Anslut videokällor i appen
-På fliken Videor klistrar du in API-adressen och trycker **Hämta**. Välj **Spara källa** för att ge den ett namn. **Mina källor** öppnar sparade API:er eller tar bort en källa. **Hämta alla** sammanfogar de sparade katalogerna, utan dubbletter och med 15-minutersfiltret kvar. Det behövs ingen kodändring för ett API som redan följer kontraktet.
+På fliken Videor klistrar du in API-adressen och trycker **Hämta**. Välj **Spara källa** för att ge den ett namn. **Mina källor** öppnar sparade API:er eller tar bort en källa. **Hämta alla** sammanfogar de sparade katalogerna, utan dubbletter och med 15-minutersfiltret kvar. Det behövs ingen kodändring för ett API som redan följer kontraktet. Skriv kategorin direkt i sökfältet, t.ex. "hiphop, salsa". Rust matchar vanliga svenska/engelska kategorisynonymer och metadata från katalogen. Okända termer matchas ordagrant i metadata; det är inte en semantisk klassificerare av själva videobilden.
 
 ## Adaptrar från GitHub
 För kompatibla, tillåtna dansvideokällor: implementera `DanceCatalog` i Rust-API:t eller bygg en separat adapter som levererar det dokumenterade JSON-formatet. Granska licens, källans villkor och den faktiska katalogen innan publicering. Godtyckliga GitHub-repon laddas inte ner eller körs på Android; det är medvetet för att undvika att okänd kod och nycklar hamnar på telefonen. Appen klassificerar inte video semantiskt – klassificeringen kommer från den granskade katalogen.

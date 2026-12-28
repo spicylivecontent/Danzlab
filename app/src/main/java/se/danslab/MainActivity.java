@@ -19,12 +19,13 @@ public final class MainActivity extends Activity {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final ArrayList<Catalog.Entry> list=new ArrayList<>();
+    private final ArrayList<Catalog.Entry> allEntries=new ArrayList<>();
     private final ArrayList<Source> sources=new ArrayList<>();
     private static final class Source {
         final String name,url; Source(String n,String u){name=n;url=u;}
     }
     private LinearLayout root, videoPage, devicePage, entries, devices;
-    private EditText endpoint, token;
+    private EditText endpoint, token, category;
     private TextView feedStatus, currentTitle, mediaStatus, audioStatus, deviceStatus, levelLabel, motionText, soundText, bpmText;
     private ProgressBar motionBar, soundBar; private SeekBar seek, intensity;
     private TextureView texture; private MediaPlayer player;
@@ -97,7 +98,18 @@ public final class MainActivity extends Activity {
         catalog.addView(savedActions);gap(catalog,6);
         catalog.addView(text("Klistra in en HTTPS-adress till ett kompatibelt dansvideo-API. Spara sedan källan.",12,MUTED));
         gap(catalog,8);
+        category=field("Dansstil, t.ex. hiphop, salsa");
+        category.setText(getPreferences(0).getString("category",""));catalog.addView(category);gap(catalog,6);
+        catalog.addView(text("Skriv en eller flera dansstilar, separerade med komma.",12,MUTED));gap(catalog,8);
         feedStatus=text("Anslut ett kompatibelt, granskat dansvideo-API.",13,MUTED);catalog.addView(feedStatus);entries=column();catalog.addView(entries);
+        category.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){}
+            public void afterTextChanged(android.text.Editable s){
+                getPreferences(0).edit().putString("category",s.toString()).apply();
+                if(!allEntries.isEmpty())applyCategory();
+            }
+        });
         LinearLayout deviceCard=column();card(devicePage,deviceCard);deviceCard.addView(text("Solace Pro • Bluetooth",20,TEXT));gap(deviceCard,8);
         deviceStatus=text(bt.available()?"Inte ansluten.":"SDK saknas – endast videoläge i denna version.",14,MUTED);deviceCard.addView(deviceStatus);gap(deviceCard,8);
         token=field("Lovense utvecklartoken");token.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);deviceCard.addView(token);gap(deviceCard,9);
@@ -181,8 +193,13 @@ public final class MainActivity extends Activity {
         });
     }
     private void replaceCatalog(ArrayList<Catalog.Entry> result){
-        releasePlayer();list.clear();list.addAll(result);selected=-1;entries.removeAllViews();currentTitle.setText("Välj en dansvideo");
-        feedStatus.setText(list.isEmpty()?"Inga granskade klipp på minst 15 minuter.":list.size()+" tillgängliga dansvideor");
+        allEntries.clear();allEntries.addAll(result);applyCategory();
+    }
+    private void applyCategory(){
+        releasePlayer();list.clear();String query=category.getText().toString();
+        for(Catalog.Entry entry:allEntries)if(RustCore.category(entry.title,entry.style,query))list.add(entry);
+        selected=-1;entries.removeAllViews();currentTitle.setText("Välj en dansvideo");
+        feedStatus.setText(allEntries.isEmpty()?"Inga granskade klipp på minst 15 minuter.":list.isEmpty()?"Inga videor matchar kategorin.":list.size()+" av "+allEntries.size()+" dansvideor");
         for(int i=0;i<list.size();i++){final int index=i;Catalog.Entry e=list.get(i);gap(entries,8);Button b=button(e.title+"   ·   "+e.duration()+(e.style.isEmpty()?"":"   ·   "+e.style),()->choose(index),false);b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);entries.addView(b);}
     }
     private void choose(int i){if(i<0||i>=list.size())return;selected=i;loadSelected();}
