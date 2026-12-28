@@ -32,7 +32,7 @@ final class Catalog {
         c.setConnectTimeout(10000);c.setReadTimeout(10000);
         c.setInstanceFollowRedirects(false);
         c.setRequestProperty("Accept","application/json");
-        c.setRequestProperty("User-Agent","Danzlab/0.3 (https://github.com/spicylivecontent/Danzlab; Android catalog)");
+        c.setRequestProperty("User-Agent","Danzlab/0.4 (https://github.com/spicylivecontent/Danzlab; Android catalog)");
         try {
             int status=c.getResponseCode();if(status!=200)throw new HttpStatus(status);
             try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
@@ -60,7 +60,13 @@ final class Catalog {
     }
     static ArrayList<Entry> fetch(String endpoint) throws Exception {
         Object data=GithubCatalog.isContentsAddress(endpoint)?GithubCatalog.fetchPublicCatalog(endpoint):fetchDocument(endpoint);
-        JSONArray items=videoArray(data);
+        return fromItems(videoArray(data));
+    }
+    static ArrayList<Entry> fetch(String endpoint,JSONObject mapping) throws Exception {
+        if(mapping==null)return fetch(endpoint);
+        return fromItems(new CatalogModule(mapping).normalize(fetchDocument(endpoint)));
+    }
+    private static ArrayList<Entry> fromItems(JSONArray items) throws Exception {
         ArrayList<Entry> result=new ArrayList<>();
         for(int i=0;i<items.length()&&result.size()<500;i++){
             JSONObject v=items.optJSONObject(i);if(v==null)continue;

@@ -10,8 +10,9 @@ import android.util.Base64;
 final class GithubCatalog {
     private static final int MAX_BYTES=1_000_000;
     static final class Resolved {
-        final String name,url,kind,repo;
-        Resolved(String name,String url,String kind,String repo){this.name=name;this.url=url;this.kind=kind;this.repo=repo;}
+        final String name,url,kind,repo;final JSONObject mapping;
+        Resolved(String name,String url,String kind,String repo){this(name,url,kind,repo,null);}
+        Resolved(String name,String url,String kind,String repo,JSONObject mapping){this.name=name;this.url=url;this.kind=kind;this.repo=repo;this.mapping=mapping;}
     }
     private static final class FileData {
         final String url;final Object doc;
@@ -23,11 +24,18 @@ final class GithubCatalog {
         if(config!=null){
             if(!(config.doc instanceof JSONObject))throw new IOException("danzlab.json måste vara ett JSON-objekt.");
             JSONObject manifest=(JSONObject)config.doc;
-            if(!"danzlab-source-v1".equals(manifest.optString("schema")))throw new IOException("Repots danzlab.json har ett okänt format.");
+            String schema=manifest.optString("schema");
+            if(!"danzlab-source-v1".equals(schema)&&!"danzlab-adapter-v2".equals(schema))throw new IOException("Repots danzlab.json har ett okänt format.");
             String name=manifest.optString("name",repo.slug()).trim();
             if(name.isEmpty()||name.length()>100)name=repo.slug();
             String endpoint=manifest.optString("endpoint","").trim();
             String catalog=manifest.optString("catalog","").trim();
+            if("danzlab-adapter-v2".equals(schema)){
+                if(endpoint.isEmpty()||!catalog.isEmpty()||manifest.optJSONObject("mapping")==null)throw new IOException("Adaptermodulen kräver endpoint och mapping.");
+                CatalogModule module=new CatalogModule(manifest.getJSONObject("mapping"));
+                URL u=Catalog.secureUrl(endpoint);
+                return new Resolved(name,u.toString(),"API-adaptermodul",repo.slug(),module.mapping);
+            }
             if(!endpoint.isEmpty()&&!catalog.isEmpty())throw new IOException("Manifestet ska ange antingen endpoint eller catalog, inte båda.");
             if(!endpoint.isEmpty()){
                 // The caller must show this address and ask before using it.

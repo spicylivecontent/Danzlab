@@ -45,22 +45,48 @@ En post i manifestet:
 ```
 Länken ovan är en platshållare, inte en riktig video. Android kräver en direkt spelbar HTTPS-länk och API-formatet `{"videos":[...]}`.
 
-## Anslut videokällor i appen
-På fliken Videor klistrar du in API-adressen och trycker **Hämta**. Välj **Spara källa** för att ge den ett namn. **Mina källor** öppnar sparade API:er eller tar bort en källa. **Hämta alla** sammanfogar de sparade katalogerna, utan dubbletter och med 15-minutersfiltret kvar. Det behövs ingen kodändring för ett API som redan följer kontraktet. Skriv kategorin direkt i sökfältet, t.ex. "hiphop, salsa". Rust matchar vanliga svenska/engelska kategorisynonymer och metadata från katalogen. Okända termer matchas ordagrant i metadata; det är inte en semantisk klassificerare av själva videobilden.
+## Danzlab 0.4: bibliotek och kategorier
+Appen har fyra sidor: Bibliotek, Spelare, Källor och Enhet. Skriv flera dansstilar separerade med komma eller semikolon och tryck **Spara kategorier**. Upp till 40 sparade kategorier lagras lokalt. Tryck på en sparad kategori för att lägga till eller ta bort den som aktivt filter; flera kan vara aktiva samtidigt. Håll inne en kategori för att ta bort den från den sparade listan. **Rensa filter** behåller de sparade kategorierna. Metadata matchas av Rust, inte av en semantisk klassificerare av själva videobilden.
 
-## Importera GitHub-repo direkt i Android
-Öppna **Videor → Importera GitHub-repo**, klistra in repots offentliga HTTPS-adress (även .git går bra), tryck **Undersök**, granska den hittade adressen och tryck **Spara och hämta**. Ingen kod från repot körs eller installeras.
+## Videokällor och GitHub-moduler
+På fliken **Källor** kan du klistra in en HTTPS-adress, hämta och spara den, samt hantera **Mina källor**. **Hämta alla** sammanfogar de sparade katalogerna och Wikimedia utan dubbletter. Källan kan vara ett blandat video-API, inte bara en danstjänst. Appen läser metadata och visar endast klassificerade icke-sexuella dansvideor på minst 15 minuter.
 
-Danzlab letar efter en fil i repots rot som heter `danzlab.json` med formatet:
+Välj **Installera GitHub-källa / modul**, klistra in ett offentligt repos HTTPS-adress (även .git går bra), tryck **Undersök**, granska adress och modulkonfiguration och godkänn. Danzlab letar efter en fil i repots rot som heter `danzlab.json`:
+
 ```json
 {"schema":"danzlab-source-v1","name":"Min danskälla","catalog":"api/catalog.json"}
 ```
-Om källan är en driftad tjänst kan du istället ange `"endpoint": "https://din-server.se/v1/videos"` (utelämna då catalog). Katalogfilen måste vara granskat dansvideodata enligt kontraktet ovan, som en videos-lista eller ett JSON-array. Utan manifest kontrolleras `catalog.json` och `api/catalog.json`. Endast offentliga repor, HTTPS och JSON-filer upp till 1 MB stöds; ingen GitHub-token krävs. GitHub kan begränsa anropsfrekvensen.
 
-Detta repo innehåller ett testmanifest med en tom katalog, så importflödet kan testas utan mediefiler. Ett vanligt repo med en scraper eller serverkod blir inte automatiskt en fungerande katalog – den måste leverera ett kompatibelt, granskat dansvideo-API.
+En driftad tjänst kan istället ange `"endpoint": "https://din-server.se/v1/videos"` (utelämna då catalog). Katalogfilen måste följa det dokumenterade videoformatet. Utan manifest kontrolleras `catalog.json` och `api/catalog.json`. GitHub-JSON-filer är begränsade till 1 MB. Det egna repot har en avsiktligt tom testkatalog.
 
-## Adaptrar från GitHub
-För kompatibla, tillåtna dansvideokällor: implementera `DanceCatalog` i Rust-API:t eller bygg en separat adapter som levererar det dokumenterade JSON-formatet. Granska licens, källans villkor och den faktiska katalogen innan publicering. Godtyckliga GitHub-repon laddas inte ner eller körs på Android; det är medvetet för att undvika att okänd kod och nycklar hamnar på telefonen. Appen klassificerar inte video semantiskt – klassificeringen kommer från den granskade katalogen.
+### Anslut ett färdigt API utan att skriva kod
+Välj **Källor → Anslut färdigt API** och ange en HTTPS-URL som returnerar JSON. Appen undersöker svarets struktur och föreslår en fältmappning. Du kan ändra den i appen, testa och spara en intern adapter. Detta stöder blandade videokataloger, även sådana utan exakt Danzlab-schema. Direkt spelbara HTTPS-videolänkar och numerisk längd (sekunder, millisekunder eller minuter) krävs. API:er som kräver inloggning, DRM eller särskilda spelare stöds inte automatiskt.
+
+Du kan mappa ett fält som har värdet `nonsexual_dance`, **eller** både kategorifält och innehålls-/åldersklassning (t.ex. `dance` och `general`). Okänd klassning eller kategorier som inte matchar dans filtreras bort. Kontroll sker på metadata, inte faktisk visuell innehållsanalys. Använd bara källor vars klassificering du litar på.
+
+### API-adaptermoduler som installeras inuti Danzlab
+Ett API med annan JSON-struktur kan paketera sin fältmappning i repots `danzlab.json`:
+
+```json
+{
+  "schema": "danzlab-adapter-v2",
+  "name": "Min dansadapter",
+  "endpoint": "https://example.org/dance",
+  "mapping": {
+    "items": "data.results",
+    "title": "name",
+    "stream_url": "media.url",
+    "duration_seconds": "duration",
+    "content_class": "classification",
+    "dance_style": "style"
+  }
+}
+```
+
+Fälten är relativa JSON-nyckelvägar med punktnotation; `items` kan vara `$` om svaret är ett array i roten. `dance_style` är valfritt. `items`, `title`, `stream_url` och `duration_seconds` krävs. Använd `content_class` för den explicita klassificeringen `nonsexual_dance`, eller `category` och `safety_rating` för en blandad katalog. Exempel: `"category":"category","safety_rating":"rating"`. `duration_unit` kan vara `seconds`, `minutes` eller `milliseconds`. Modulen kan inte sätta en konstant klassificering, köra script eller ändra längdfiltret. Adressen i exemplet är en platshållare. Modulen sparas inuti appen efter ditt godkännande, visas i Mina källor, och kan tas bort där. En godtycklig källkodsrepo kan inte automatiskt omvandlas till en fungerande adapter och behöver ett driftat API.
+
+### Installera publicerade Android-appar från GitHub
+För ett repo som publicerar färdigbyggda APK-filer: **Källor → Installera GitHub-app → Lägg till repo**. Välj en APK i senaste stabila releasen (upp till 100 MiB). Godkänn hämtningen, granska version, app-ID, SHA-256 och information om signeringscertifikatet. Appen kontrollerar GitHubs SHA-256 när den finns, visar när den saknas, och använder Androids vanliga paketinstallerare. Du måste själv godkänna systemets installationsruta och eventuellt först tillåta installation från Danzlab. APK-filen installeras som en **separat Android-app**, aldrig som exekverbar kod i Danzlab. Inga ZIP-filer, källkodsskript, split APK-paket eller tysta installationer stöds. Danzlabs eget paket kan inte ersättas via denna funktion. En checksumma eller signatur är inte en säkerhetsgranskning. Installera endast APK-filer från betrodda utgivare; stäng gärna av tillståndet för installation från okända källor efteråt.
 
 ## Direkt Bluetooth för Solace Pro
 GitHub-byggflödet hämtar SDK-version 1.7.0 direkt från Lovenses officiella nedladdningslänk och kompilerar SDK-adaptern utan att lägga SDK-filen eller en token i Git-repot. Innehållet i SDK:t kan vara föremål för Lovenses villkor. Appen kräver fortfarande en personlig utvecklartoken som anges i gränssnittet; använd knappen **Skaffa utvecklartoken**. Manuell kontroll beror på vilka kommandon som rapporteras av enheten. Fysisk testning krävs.
@@ -71,7 +97,7 @@ GitHub-byggflödet hämtar SDK-version 1.7.0 direkt från Lovenses officiella ne
 5. Manuell kontroll blir tillgänglig endast om SDK:t rapporterar det dokumenterade THRUST-kommandot. Om modellen/firmware har en annan kommandolista stannar appen i anslutningsläge; den gissar inte protokollet.
 6. Manuell nivå är begränsad till 0–20 och stoppsignal begärs efter 1,8 sekunder, vid STOPP eller när sidan lämnas. Det är inte en garanti: vid avbruten Bluetooth eller appavslut ska enhetens fysiska avstängning användas.
 
-SDK-adaptern är förberedd men **inte kompilerad eller verifierad med det privata SDK:t eller hårdvaran**. Kontrollera SDK:ts demoprojekt och kommandostöd innan fysisk testning. Anpassa vid ändrade klassnamn eller metodsignaturer; demobygget kräver inte AAR. Lovenses SDK kräver egen token och kan kommunicera med sina tjänster oberoende av att analysen är lokal.
+SDK-adaptern byggs i GitHub Actions med det officiella SDK:t. **Fysisk testning med hårdvaran har inte genomförts.** Kontrollera SDK:ts demoprojekt och kommandostöd innan fysisk testning. Anpassa vid ändrade klassnamn eller metodsignaturer; demobygget kräver inte AAR. Lovenses SDK kräver egen token och kan kommunicera med sina tjänster oberoende av att analysen är lokal.
 
 ## Rust-tester
 ```sh
@@ -79,7 +105,7 @@ cargo test --manifest-path rust/Cargo.toml
 cargo test --manifest-path api/Cargo.toml
 ```
 Testerna omfattar bildförändring, ljusförändring, tystnad, enkel rytm och längdfilter.
-Utvecklingsmiljön där projektet skrevs hade inte Rust-kompilator eller Android-byggverktyg, så tester och APK-byggning återstår att köra.
+GitHub Actions kör Rust-tester, lokala Android-enhetstester och verifierar debug-APK:ns signatur.
 
 ## Integritet och begränsningar
 Ljudanalys kräver Android-behörigheten RECORD_AUDIO och läser endast spelarens aktiva ljudsession (Visualizer). Det är inte mikrofonanalys. Inga ljudprover lagras. BPM och rörelsegrad är heuristiska, inte exakta. API-adressen sparas lokalt; token lagras inte av DansLab. SDK:t kan ha egna lagrings- och nätverksbeteenden. Videoservern som du väljer får vanliga streamingförfrågningar.
