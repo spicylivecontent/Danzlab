@@ -98,6 +98,7 @@ public final class MainActivity extends Activity {
         weighted(sourceActions,button("Hämta",()->fetch(),true));
         weighted(sourceActions,button("Spara källa",()->saveSource(),false));
         catalog.addView(sourceActions);gap(catalog,6);
+        catalog.addView(button("Importera GitHub-repo",()->importRepoDialog(),false));gap(catalog,6);
         LinearLayout savedActions=row();
         weighted(savedActions,button("Mina källor",()->chooseSource(false),false));
         weighted(savedActions,button("Hämta alla",()->fetchAll(),false));
@@ -148,6 +149,33 @@ public final class MainActivity extends Activity {
         org.json.JSONArray a=new org.json.JSONArray();
         for(Source source:sources){org.json.JSONObject o=new org.json.JSONObject();try{o.put("name",source.name);o.put("url",source.url);a.put(o);}catch(Exception ignored){}}
         getPreferences(0).edit().putString("sources",a.toString()).apply();
+    }
+    private void importRepoDialog(){
+        EditText link=field("https://github.com/ägare/repo.git");
+        link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        LinearLayout content=column();content.setPadding(dp(20),dp(10),dp(20),0);content.addView(link);
+        new android.app.AlertDialog.Builder(this).setTitle("Importera GitHub-repo")
+            .setMessage("Fungerar med offentliga repor som erbjuder en kompatibel JSON-katalog eller API-konfiguration. Ingen kod installeras.")
+            .setView(content).setNegativeButton("Avbryt",null).setPositiveButton("Undersök",(d,w)->resolveRepo(link.getText().toString())).show();
+    }
+    private void resolveRepo(String raw){
+        final int epoch=++fetchEpoch;feedStatus.setText("Kontrollerar GitHub-repot…");
+        worker.execute(()->{
+            try{
+                GithubCatalog.Resolved result=GithubCatalog.resolve(raw);
+                ui.post(()->{if(closed||epoch!=fetchEpoch)return;feedStatus.setText("Kompatibel GitHub-källa hittad.");
+                    new android.app.AlertDialog.Builder(this).setTitle("Lägg till "+result.name)
+                        .setMessage(result.kind+" från "+result.repo+"\n\n"+result.url+"\n\nEndast granskad dansvideo på minst 15 minuter visas.")
+                        .setNegativeButton("Avbryt",null).setPositiveButton("Spara och hämta",(d,w)->{
+                            for(int i=sources.size()-1;i>=0;i--)if(sources.get(i).url.equals(result.url))sources.remove(i);
+                            sources.add(new Source(result.name,result.url));persistSources();endpoint.setText(result.url);fetch();
+                        }).show();
+                });
+            }catch(Exception e){ui.post(()->{if(!closed&&epoch==fetchEpoch){
+                feedStatus.setText("GitHub: "+e.getMessage());
+                new android.app.AlertDialog.Builder(this).setTitle("Kunde inte importera repot").setMessage(e.getMessage()).setPositiveButton("OK",null).show();
+            }});}
+        });
     }
     private void saveSource(){
         String raw=endpoint.getText().toString().trim();final String url;

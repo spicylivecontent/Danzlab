@@ -1,0 +1,5 @@
+{
+  "schema": "danzlab-source-v1",
+  "name": "Danzlab testkatalog",
+  "catalog": "api/catalog.json"
+}

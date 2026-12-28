@@ -48,6 +48,17 @@ Länken ovan är en platshållare, inte en riktig video. Android kräver en dire
 ## Anslut videokällor i appen
 På fliken Videor klistrar du in API-adressen och trycker **Hämta**. Välj **Spara källa** för att ge den ett namn. **Mina källor** öppnar sparade API:er eller tar bort en källa. **Hämta alla** sammanfogar de sparade katalogerna, utan dubbletter och med 15-minutersfiltret kvar. Det behövs ingen kodändring för ett API som redan följer kontraktet. Skriv kategorin direkt i sökfältet, t.ex. "hiphop, salsa". Rust matchar vanliga svenska/engelska kategorisynonymer och metadata från katalogen. Okända termer matchas ordagrant i metadata; det är inte en semantisk klassificerare av själva videobilden.
 
+## Importera GitHub-repo direkt i Android
+Öppna **Videor → Importera GitHub-repo**, klistra in repots offentliga HTTPS-adress (även .git går bra), tryck **Undersök**, granska den hittade adressen och tryck **Spara och hämta**. Ingen kod från repot körs eller installeras.
+
+Danzlab letar efter en fil i repots rot som heter `danzlab.json` med formatet:
+```json
+{"schema":"danzlab-source-v1","name":"Min danskälla","catalog":"api/catalog.json"}
+```
+Om källan är en driftad tjänst kan du istället ange `"endpoint": "https://din-server.se/v1/videos"` (utelämna då catalog). Katalogfilen måste vara granskat dansvideodata enligt kontraktet ovan, som en videos-lista eller ett JSON-array. Utan manifest kontrolleras `catalog.json` och `api/catalog.json`. Endast offentliga repor, HTTPS och JSON-filer upp till 1 MB stöds; ingen GitHub-token krävs. GitHub kan begränsa anropsfrekvensen.
+
+Detta repo innehåller ett testmanifest med en tom katalog, så importflödet kan testas utan mediefiler. Ett vanligt repo med en scraper eller serverkod blir inte automatiskt en fungerande katalog – den måste leverera ett kompatibelt, granskat dansvideo-API.
+
 ## Adaptrar från GitHub
 För kompatibla, tillåtna dansvideokällor: implementera `DanceCatalog` i Rust-API:t eller bygg en separat adapter som levererar det dokumenterade JSON-formatet. Granska licens, källans villkor och den faktiska katalogen innan publicering. Godtyckliga GitHub-repon laddas inte ner eller körs på Android; det är medvetet för att undvika att okänd kod och nycklar hamnar på telefonen. Appen klassificerar inte video semantiskt – klassificeringen kommer från den granskade katalogen.
 

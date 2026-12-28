@@ -23,26 +23,43 @@ final class Catalog {
             throw new IOException("Ange en giltig HTTPS-adress.");
         return uri.toURL();
     }
-    static JSONObject fetchJson(String endpoint) throws Exception {
+    static final class HttpStatus extends IOException {
+        final int code;
+        HttpStatus(int code){super("API svarade HTTP "+code);this.code=code;}
+    }
+    static Object fetchDocument(String endpoint) throws Exception {
         HttpsURLConnection c=(HttpsURLConnection)secureUrl(endpoint).openConnection();
         c.setConnectTimeout(10000);c.setReadTimeout(10000);
         c.setInstanceFollowRedirects(false);
         c.setRequestProperty("Accept","application/json");
-        c.setRequestProperty("User-Agent","Danzlab/0.2 (https://github.com/spicylivecontent/Danzlab; Android catalog)");
+        c.setRequestProperty("User-Agent","Danzlab/0.3 (https://github.com/spicylivecontent/Danzlab; Android catalog)");
         try {
-            if(c.getResponseCode()!=200)throw new IOException("API svarade HTTP "+c.getResponseCode());
+            int status=c.getResponseCode();if(status!=200)throw new HttpStatus(status);
             try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
                 byte[] b=new byte[8192];int n;int size=0;
                 while((n=in.read(b))!=-1){size+=n;if(size>2_000_000)throw new IOException("API-svaret är för stort.");out.write(b,0,n);}
-                return new JSONObject(new String(out.toByteArray(),java.nio.charset.StandardCharsets.UTF_8));
+                return new JSONTokener(new String(out.toByteArray(),java.nio.charset.StandardCharsets.UTF_8)).nextValue();
             }
         }finally{c.disconnect();}
+    }
+    static JSONObject fetchJson(String endpoint) throws Exception {
+        Object doc=fetchDocument(endpoint);
+        if(!(doc instanceof JSONObject))throw new IOException("API-svaret är inte ett JSON-objekt.");
+        return (JSONObject)doc;
+    }
+    static JSONArray videoArray(Object doc) throws IOException {
+        if(doc instanceof JSONArray)return (JSONArray)doc;
+        if(doc instanceof JSONObject){
+            JSONArray videos=((JSONObject)doc).optJSONArray("videos");
+            if(videos!=null)return videos;
+        }
+        throw new IOException("Katalogen måste innehålla en videos-lista.");
     }
     static void sort(ArrayList<Entry> entries) {
         entries.sort(java.util.Comparator.comparingLong((Entry entry)->entry.seconds).reversed().thenComparing(entry->entry.title,String.CASE_INSENSITIVE_ORDER));
     }
     static ArrayList<Entry> fetch(String endpoint) throws Exception {
-        JSONArray items=fetchJson(endpoint).getJSONArray("videos");
+        JSONArray items=videoArray(fetchDocument(endpoint));
         ArrayList<Entry> result=new ArrayList<>();
         for(int i=0;i<items.length()&&result.size()<500;i++){
             JSONObject v=items.optJSONObject(i);if(v==null)continue;
