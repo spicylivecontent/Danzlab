@@ -1,4 +1,4 @@
-name: Build Android demo
+name: Build Danzlab Android
 on:
   workflow_dispatch:
   push:
@@ -17,6 +17,18 @@ jobs:
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018"
           log-accepted-android-sdk-licenses: false
+      - name: Get official Lovense Android SDK 1.7.0
+        run: |
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 120 https://developer.lovense.com/lovense-android-sdk-1.7.0.zip --output "$RUNNER_TEMP/lovense-sdk.zip"
+          python3 tools/extract_sdk.py "$RUNNER_TEMP/lovense-sdk.zip"
+          python3 tools/prepare_sdk.py
+      - name: Check Wikimedia metadata (no media download)
+        run: |
+          if curl --fail --silent --show-error --max-time 20 --get 'https://commons.wikimedia.org/w/api.php' --user-agent 'Danzlab/0.2 (https://github.com/spicylivecontent/Danzlab)' --data-urlencode 'action=query' --data-urlencode 'format=json' --data-urlencode 'formatversion=2' --data-urlencode 'prop=videoinfo' --data-urlencode 'viprop=url|size|mime|extmetadata' --data-urlencode 'viextmetadatafilter=LicenseShortName' --data-urlencode 'titles=File:Persona dance rehearsal.webm|File:Okadama Lion Dance 2015.webm' -o "$RUNNER_TEMP/commons.json"; then
+            python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); print([(v.get("title"),[(i.get("mime"),i.get("duration"),i.get("extmetadata",{}).get("LicenseShortName",{}).get("value")) for i in v.get("videoinfo",[])]) for v in p.get("query",{}).get("pages",[])])' "$RUNNER_TEMP/commons.json"
+          else
+            echo "::warning::Wikimedia metadata check unavailable"
+          fi
       - name: Configure Rust
         run: |
           rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
@@ -35,9 +47,9 @@ jobs:
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/.*libdanslab.so'
-          cp app/build/outputs/apk/debug/app-debug.apk Danzlab.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Danzlab-0.2.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: DansLab-Android-demo
-          path: Danzlab.apk
+          name: Danzlab-Android-0.2
+          path: Danzlab-0.2.apk
           if-no-files-found: error

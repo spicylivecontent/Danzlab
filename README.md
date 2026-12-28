@@ -4,6 +4,7 @@ En svensk Android-prototyp för API-baserade, granskade dansvideor (minst 15 min
 Videonalyserna körs lokalt och är **helt separata** från Bluetooth-kontrollen.
 
 ## Vad ingår?
+- Förinstallerad, kostnadsfri Wikimedia Commons-källa med ett litet urval längre, fritt licensierade dansframträdanden. Katalogmetadatans licens kontrolleras; källan och licensen visas i spelaren. Inga videofiler bäddas in i APK:n. Via **Gratis dansvideor (Wikimedia)** behövs varken API-nyckel eller egen server.
 - Videokatalog över HTTPS. Endast innehåll märkt `nonsexual_dance` med minst 900 sekunders längd antas; spelaren kontrollerar dessutom den faktiska rapporterade videolängden. Längsta klippen visas först.
 - Android-spelare med paus, sökning, föregående/nästa video.
 - Rust/JNI: förändring mellan videorutor, ljudnivå, transienta ljud och ett grovt estimat av BPM utifrån ljudenergin. Rörelsegrad mäter bildförändring, inte specifika kroppsdelar eller pose.
@@ -51,6 +52,7 @@ På fliken Videor klistrar du in API-adressen och trycker **Hämta**. Välj **Sp
 För kompatibla, tillåtna dansvideokällor: implementera `DanceCatalog` i Rust-API:t eller bygg en separat adapter som levererar det dokumenterade JSON-formatet. Granska licens, källans villkor och den faktiska katalogen innan publicering. Godtyckliga GitHub-repon laddas inte ner eller körs på Android; det är medvetet för att undvika att okänd kod och nycklar hamnar på telefonen. Appen klassificerar inte video semantiskt – klassificeringen kommer från den granskade katalogen.
 
 ## Direkt Bluetooth för Solace Pro
+GitHub-byggflödet hämtar SDK-version 1.7.0 direkt från Lovenses officiella nedladdningslänk och kompilerar SDK-adaptern utan att lägga SDK-filen eller en token i Git-repot. Innehållet i SDK:t kan vara föremål för Lovenses villkor. Appen kräver fortfarande en personlig utvecklartoken som anges i gränssnittet; använd knappen **Skaffa utvecklartoken**. Manuell kontroll beror på vilka kommandon som rapporteras av enheten. Fysisk testning krävs.
 1. Hämta Lovenses officiella Android SDK (AAR) från [SDK-dokumentationen](https://developer.lovense.com/docs/native-sdks/android-native-sdk) och lägg den som `app/libs/lovense.aar`.
 2. Ta din egen utvecklartoken från Lovenses utvecklarportal. Den ska inte läggas in i källkod eller skickas till någon annan.
 3. Kör `python3 tools/prepare_sdk.py`. Skriptet läser klassnamn ur AAR och skapar Java-adaptern. Bygg därefter APK på nytt med `bash tools/build_android.sh`.

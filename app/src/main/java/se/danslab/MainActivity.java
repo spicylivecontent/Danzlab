@@ -26,11 +26,11 @@ public final class MainActivity extends Activity {
     }
     private LinearLayout root, videoPage, devicePage, entries, devices;
     private EditText endpoint, token, category;
-    private TextView feedStatus, currentTitle, mediaStatus, audioStatus, deviceStatus, levelLabel, motionText, soundText, bpmText;
+    private TextView feedStatus, currentTitle, mediaStatus, audioStatus, deviceStatus, levelLabel, motionText, soundText, bpmText, creditText;
     private ProgressBar motionBar, soundBar; private SeekBar seek, intensity;
     private TextureView texture; private MediaPlayer player;
     private Surface surface; private Visualizer visualizer;
-    private Button play, send, stop;
+    private Button play, send, stop, sourceInfo;
     private ToyBridge bt;
     private int selected=-1, motion=0;
     private int[] previousFrame; private boolean prepared=false, audioEnabled=false, foreground=false, deviceReady=false, dragging=false;
@@ -39,6 +39,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle b) {
         super.onCreate(b); getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG);
         bt=ToyBridge.create(this); loadSources(); buildUI();
+        if(endpoint.getText().toString().trim().isEmpty())fetchCommons();
     }
     private int dp(float x){return Math.round(x*getResources().getDisplayMetrics().density);}
     private GradientDrawable shape(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
@@ -69,6 +70,8 @@ public final class MainActivity extends Activity {
             public void onSurfaceTextureUpdated(SurfaceTexture t){}
         });
         gap(playerCard,8);mediaStatus=text("Klipp på minst 15 min • HTTPS",13,MUTED);playerCard.addView(mediaStatus);
+        creditText=text("",12,MUTED);creditText.setVisibility(View.GONE);playerCard.addView(creditText);
+        sourceInfo=button("Källa och licens",()->showCredits(),false);sourceInfo.setVisibility(View.GONE);playerCard.addView(sourceInfo);
         seek=new SeekBar(this);seek.setMax(1000);playerCard.addView(seek);
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar s){dragging=true;}
@@ -85,6 +88,8 @@ public final class MainActivity extends Activity {
         analysis.addView(button("Aktivera / stäng av ljudanalys",()->toggleAudio(),false));
         gap(videoPage,12);LinearLayout catalog=column();card(videoPage,catalog);
         catalog.addView(text("Dansvideor · 15+ min",20,TEXT));gap(catalog,6);
+        catalog.addView(button("Gratis dansvideor (Wikimedia)",()->fetchCommons(),true));
+        catalog.addView(text("Ett litet, granskat urval. Ingen nyckel krävs.",12,MUTED));gap(catalog,12);
         endpoint=field("https://din-server.se/v1/videos");endpoint.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
         endpoint.setText(getPreferences(0).getString("endpoint",""));catalog.addView(endpoint);
         gap(catalog,8);
@@ -112,7 +117,7 @@ public final class MainActivity extends Activity {
         });
         LinearLayout deviceCard=column();card(devicePage,deviceCard);deviceCard.addView(text("Solace Pro • Bluetooth",20,TEXT));gap(deviceCard,8);
         deviceStatus=text(bt.available()?"Inte ansluten.":"SDK saknas – endast videoläge i denna version.",14,MUTED);deviceCard.addView(deviceStatus);gap(deviceCard,8);
-        token=field("Lovense utvecklartoken");token.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);deviceCard.addView(token);gap(deviceCard,9);
+        token=field("Lovense utvecklartoken");token.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);deviceCard.addView(token);gap(deviceCard,8);deviceCard.addView(button("Skaffa utvecklartoken",()->openLink("https://www.lovense.com/user/developer/info"),false));gap(deviceCard,9);
         deviceCard.addView(button("Sök Bluetooth-enhet",()->scan(),true));devices=column();deviceCard.addView(devices);
         gap(devicePage,12);LinearLayout control=column();card(devicePage,control);
         control.addView(text("Manuell styrning",20,TEXT));control.addView(text("Fristående från video- och ljudanalysen.",13,MUTED));gap(control,12);
@@ -173,16 +178,33 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
     private void fetchAll(){
-        if(sources.isEmpty()){feedStatus.setText("Spara minst en videokälla först.");return;}
         final ArrayList<Source> saved=new ArrayList<>(sources);final int epoch=++fetchEpoch;
-        feedStatus.setText("Hämtar "+saved.size()+" sparade källor…");
+        feedStatus.setText("Hämtar Wikimedia och "+saved.size()+" sparade källor…");
         worker.execute(()->{
             LinkedHashMap<String,Catalog.Entry> merged=new LinkedHashMap<>();int failed=0;
+            try{for(Catalog.Entry entry:CommonsCatalog.fetch())merged.putIfAbsent(entry.url,entry);}catch(Exception e){failed++;}
             for(Source source:saved){try{for(Catalog.Entry entry:Catalog.fetch(source.url))merged.putIfAbsent(entry.url,entry);}catch(Exception e){failed++;}}
             ArrayList<Catalog.Entry> result=new ArrayList<>(merged.values());
             result.sort(Comparator.comparingLong((Catalog.Entry entry)->entry.seconds).reversed().thenComparing(entry->entry.title,String.CASE_INSENSITIVE_ORDER));
             final int errors=failed;ui.post(()->{if(closed||epoch!=fetchEpoch)return;replaceCatalog(result);if(errors>0)feedStatus.append(" · "+errors+" källor misslyckades.");});
         });
+    }
+    private void fetchCommons(){
+        final int epoch=++fetchEpoch;feedStatus.setText("Hämtar fria dansvideor från Wikimedia…");
+        worker.execute(()->{
+            try{ArrayList<Catalog.Entry> result=CommonsCatalog.fetch();ui.post(()->{if(!closed&&epoch==fetchEpoch)replaceCatalog(result);});}
+            catch(Exception e){ui.post(()->{if(!closed&&epoch==fetchEpoch)feedStatus.setText("Wikimedia kunde inte nås. Tryck Gratis dansvideor för att försöka igen.");});}
+        });
+    }
+    private void showCredits(){
+        if(selected<0||selected>=list.size())return;
+        Catalog.Entry e=list.get(selected);if(e.attribution.isEmpty())return;
+        new android.app.AlertDialog.Builder(this).setTitle("Källa och licens").setMessage(e.title+"\n"+e.attribution+"\nOförändrad video från originalkällan.")
+            .setPositiveButton("Öppna källa",(d,w)->openLink(e.sourceUrl))
+            .setNeutralButton("Licens",(d,w)->openLink(e.licenseUrl)).setNegativeButton("Stäng",null).show();
+    }
+    private void openLink(String url){
+        try{startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(Catalog.secureUrl(url).toString())));}catch(Exception ignored){}
     }
     private void fetch(){
         String url=endpoint.getText().toString().trim(); final int epoch=++fetchEpoch;
@@ -198,13 +220,13 @@ public final class MainActivity extends Activity {
     private void applyCategory(){
         releasePlayer();list.clear();String query=category.getText().toString();
         for(Catalog.Entry entry:allEntries)if(RustCore.category(entry.title,entry.style,query))list.add(entry);
-        selected=-1;entries.removeAllViews();currentTitle.setText("Välj en dansvideo");
+        selected=-1;entries.removeAllViews();currentTitle.setText("Välj en dansvideo");creditText.setVisibility(View.GONE);sourceInfo.setVisibility(View.GONE);
         feedStatus.setText(allEntries.isEmpty()?"Inga granskade klipp på minst 15 minuter.":list.isEmpty()?"Inga videor matchar kategorin.":list.size()+" av "+allEntries.size()+" dansvideor");
         for(int i=0;i<list.size();i++){final int index=i;Catalog.Entry e=list.get(i);gap(entries,8);Button b=button(e.title+"   ·   "+e.duration()+(e.style.isEmpty()?"":"   ·   "+e.style),()->choose(index),false);b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);entries.addView(b);}
     }
     private void choose(int i){if(i<0||i>=list.size())return;selected=i;loadSelected();}
     private void loadSelected(){
-        releasePlayer();if(selected<0||selected>=list.size())return;Catalog.Entry entry=list.get(selected);currentTitle.setText(entry.title);
+        releasePlayer();if(selected<0||selected>=list.size())return;Catalog.Entry entry=list.get(selected);currentTitle.setText(entry.title);creditText.setText(entry.attribution);creditText.setVisibility(entry.attribution.isEmpty()?View.GONE:View.VISIBLE);sourceInfo.setVisibility(entry.sourceUrl.isEmpty()?View.GONE:View.VISIBLE);
         if(surface==null){mediaStatus.setText("Väntar på videoyta…");return;}
         MediaPlayer m=new MediaPlayer();player=m;prepared=false;mediaStatus.setText("Laddar video…");
         try{
