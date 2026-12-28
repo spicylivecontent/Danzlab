@@ -56,18 +56,20 @@ final class CatalogModule {
         JSONArray a=(JSONArray)source,result=new JSONArray();
         for(int i=0;i<a.length()&&i<5000;i++){
             JSONObject row=a.optJSONObject(i);if(row==null)continue;
-            // Accept explicitly classified dance OR a mixed API with both general-audience rating and dance category.
-            // When both classifications are supplied, both must agree.
-            boolean classified=!mapping.has("content_class")||"nonsexual_dance".equals(field(row,"content_class"));
-            boolean safe=!mapping.has("safety_rating")||(isSafeRating(field(row,"safety_rating"))&&isDanceCategory(field(row,"category")));
+            // General-audience metadata is required even if no user category filter is active.
+            // When both explicit classification and a rating are supplied, neither may be unknown.
+            Object cls=field(row,"content_class"),cat=field(row,"category");
+            boolean classified=!mapping.has("content_class")||(cls instanceof String&&Catalog.isApprovedClass((String)cls));
+            boolean safe=!mapping.has("safety_rating")||isSafeRating(field(row,"safety_rating"));
             if(!classified||!safe)continue;
+            boolean dance=mapping.has("category")?isDanceCategory(cat):"nonsexual_dance".equals(cls);
             Object title=field(row,"title"),url=field(row,"stream_url"),duration=field(row,"duration_seconds");
             if(!(title instanceof String)||!(url instanceof String)||duration==null||duration==JSONObject.NULL)continue;
             double seconds;try{seconds=Double.parseDouble(duration.toString());}catch(Exception e){continue;}
             if("milliseconds".equals(mapping.getString("duration_unit")))seconds/=1000d;
             if("minutes".equals(mapping.getString("duration_unit")))seconds*=60d;
             if(!Double.isFinite(seconds)||seconds<1||seconds>864000)continue;
-            JSONObject item=new JSONObject().put("title",title).put("stream_url",url).put("duration_seconds",(long)seconds).put("content_class","nonsexual_dance");
+            JSONObject item=new JSONObject().put("title",title).put("stream_url",url).put("duration_seconds",(long)seconds).put("content_class",dance?"nonsexual_dance":"nonsexual_video");
             String style=categoryText(field(row,"dance_style"));if(style.isEmpty())style=categoryText(field(row,"category"));item.put("dance_style",style);
             result.put(item);if(result.length()>=1000)break;
         }

@@ -6,6 +6,12 @@ public class VideoFiltersTest {
     private static Catalog.Entry clip(String title,long seconds,String id){
         return new Catalog.Entry(title,"https://example.org/"+id+".mp4","Salsa",seconds).withOrigin(id,id);
     }
+    @Test public void danceOnlyCanBeSwitchedOffWithoutChangingCatalogValidation(){
+        Catalog.Entry general=clip("Workshop",1200,"a").withContentClass("nonsexual_video");
+        assertFalse(VideoFilters.defaults().allows(general));
+        assertTrue(new VideoFilters(0,0,"","",true,false,true,Collections.emptySet(),0,1,false).allows(general));
+        assertTrue(Catalog.isApprovedClass("nonsexual_video"));assertFalse(Catalog.isApprovedClass("unknown"));
+    }
     @Test public void durationIsConfigurableAndDefaultRemainsFifteen(){
         VideoFilters defaultFilters=VideoFilters.defaults();
         assertFalse(defaultFilters.allowsMillis(899999));

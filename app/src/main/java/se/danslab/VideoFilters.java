@@ -9,17 +9,21 @@ final class VideoFilters {
     static final String[] SORT_LABELS={"Längst först","Kortast först","Titel A–Ö","Titel Ö–A","Slumpmässigt"};
     final int minimumMinutes,maximumMinutes,order;
     final String include,exclude;
-    final boolean requireAllWords,requireAllCategories,allSources;
+    final boolean requireAllWords,requireAllCategories,allSources,danceOnly;
     final Set<String> sources;
     final long seed;
     VideoFilters(int minimumMinutes,int maximumMinutes,String include,String exclude,boolean requireAllWords,
                  boolean requireAllCategories,boolean allSources,Collection<String> sources,int order,long seed){
+        this(minimumMinutes,maximumMinutes,include,exclude,requireAllWords,requireAllCategories,allSources,sources,order,seed,true);
+    }
+    VideoFilters(int minimumMinutes,int maximumMinutes,String include,String exclude,boolean requireAllWords,
+                 boolean requireAllCategories,boolean allSources,Collection<String> sources,int order,long seed,boolean danceOnly){
         if(minimumMinutes<0||maximumMinutes<0||minimumMinutes>MAX_MINUTES||maximumMinutes>MAX_MINUTES||
                 (maximumMinutes>0&&maximumMinutes<minimumMinutes))throw new IllegalArgumentException("Längdintervallet är ogiltigt.");
         if(order<0||order>=SORT_LABELS.length)throw new IllegalArgumentException("Ogiltig sortering.");
         this.minimumMinutes=minimumMinutes;this.maximumMinutes=maximumMinutes;this.include=include;this.exclude=exclude;
         this.requireAllWords=requireAllWords;this.requireAllCategories=requireAllCategories;
-        this.allSources=allSources;this.sources=Collections.unmodifiableSet(new LinkedHashSet<>(sources));this.order=order;this.seed=seed;
+        this.allSources=allSources;this.sources=Collections.unmodifiableSet(new LinkedHashSet<>(sources));this.order=order;this.seed=seed;this.danceOnly=danceOnly;
     }
     static VideoFilters defaults(){return new VideoFilters(DEFAULT_MIN,0,"","",true,false,true,Collections.emptySet(),0,0);}
     boolean allowsMillis(long millis){
@@ -46,7 +50,7 @@ final class VideoFilters {
         for(String term:terms){boolean match=predicate.test(term);if(all&&!match)return false;if(!all&&match)return true;}
         return all;
     }
-    boolean allows(Catalog.Entry entry){return allowsMillis(entry.seconds*1000L)&&allowsSource(entry.originId)&&allowsWords(entry.title,entry.style);}
+    boolean allows(Catalog.Entry entry){return Catalog.isApprovedClass(entry.contentClass)&&(!danceOnly||"nonsexual_dance".equals(entry.contentClass))&&allowsMillis(entry.seconds*1000L)&&allowsSource(entry.originId)&&allowsWords(entry.title,entry.style);}
     void sort(List<Catalog.Entry> list){
         java.text.Collator swedish=java.text.Collator.getInstance(new Locale("sv","SE"));swedish.setStrength(java.text.Collator.SECONDARY);
         Comparator<Catalog.Entry> title=Comparator.comparing((Catalog.Entry e)->e.title,swedish).thenComparing(e->e.url);

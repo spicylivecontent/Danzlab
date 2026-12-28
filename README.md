@@ -1,11 +1,11 @@
 # DansLab – Android + Rust
 
-En svensk Android-prototyp för API-baserade, granskade dansvideor med valbar minsta och högsta längd (standard: 15 minuter och uppåt).
+En svensk Android-prototyp för API-baserade, granskade icke-sexuella videor med valbar dansfiltrering och valbar minsta och högsta längd (standard: 15 minuter och uppåt).
 Videonalyserna körs lokalt och är **helt separata** från Bluetooth-kontrollen.
 
 ## Vad ingår?
 - Förinstallerad, kostnadsfri Wikimedia Commons-källa med ett litet urval längre, fritt licensierade dansframträdanden. Katalogmetadatans licens kontrolleras; källan och licensen visas i spelaren. Inga videofiler bäddas in i APK:n. Via **Gratis dansvideor (Wikimedia)** behövs varken API-nyckel eller egen server.
-- Videokatalog över HTTPS. Endast innehåll klassificerat som `nonsexual_dance` med känd positiv längd hämtas; spelaren kontrollerar dessutom den faktiska rapporterade videolängden mot det valda filtret. Standard är 15 minuter och uppåt, längsta först.
+- Videokatalog över HTTPS. Endast innehåll klassificerat som `nonsexual_dance` eller `nonsexual_video` med känd positiv längd hämtas; spelaren kontrollerar dessutom den faktiska rapporterade videolängden mot det valda filtret. Standard är 15 minuter och uppåt, enbart dans och längsta först.
 - Android-spelare med paus, sökning, föregående/nästa video.
 - Rust/JNI: förändring mellan videorutor, ljudnivå, transienta ljud och ett grovt estimat av BPM utifrån ljudenergin. Rörelsegrad mäter bildförändring, inte specifika kroppsdelar eller pose.
 - Separat direkt Bluetooth-integration via Lovenses officiella Android SDK, som kräver AAR och egen utvecklartoken. Demobygget utan SDK spelar video men kan inte ansluta/styra enheten.
@@ -45,14 +45,14 @@ En post i manifestet:
 ```
 Länken ovan är en platshållare, inte en riktig video. Android kräver en direkt spelbar HTTPS-länk och API-formatet `{"videos":[...]}`.
 
-## Danzlab 0.5: bibliotek, kategorier och filter
+## Danzlab 0.6: bibliotek, kategorier och filter
 Appen har fem sidor: Bibliotek, Spelare, Källor, Enhet och Filter. Skriv flera dansstilar separerade med komma eller semikolon och tryck **Spara kategorier**. Upp till 40 sparade kategorier lagras lokalt. Tryck på en sparad kategori för att lägga till eller ta bort den som aktivt filter; flera kan vara aktiva samtidigt. Håll inne en kategori för att ta bort den från den sparade listan. **Rensa kategorier** behåller de sparade kategorierna. Metadata matchas av Rust, inte av en semantisk klassificerare av själva videobilden.
 
 ### Styr filtreringen direkt i appen
-Öppna **Filter** eller **Alla filter** i biblioteket. Välj minsta och högsta längd (0 eller tomt = ingen vald gräns; giltig positiv känd videolängd krävs), flera kategorier med alla- eller någon-matchning, inkluderade och uteslutna ord/fraser i titel och dansstil, vilka källor som ska visas samt sortering. Alla inkluderade ord kan behöva matcha eller bara något; uteslutna ord går alltid före. Välj längsta, kortaste, titel A–Ö/Ö–A eller en slumpmässig ordning. Tryck **Spara och visa resultat**. Inställningarna lagras på telefonen. **Återställ till standard** återställer standardlängden 15 minuter, alla källor och längsta först, och behåller listan med sparade kategorier. En extern källa kan fortfarande ha egna begränsningar, och visas endast om den skickar kompatibla data. Innehållsklassificeringen och grundläggande HTTPS-validering kan inte stängas av.
+Öppna **Filter** eller **Alla filter** i biblioteket. Slå av **Visa bara dansvideor** om du vill söka i andra icke-sexuella kategorier. Välj minsta och högsta längd (0 eller tomt = ingen vald gräns; giltig positiv känd videolängd krävs), flera kategorier med alla- eller någon-matchning, inkluderade och uteslutna ord/fraser i titel och dansstil, vilka källor som ska visas samt sortering. Alla inkluderade ord kan behöva matcha eller bara något; uteslutna ord går alltid före. Välj längsta, kortaste, titel A–Ö/Ö–A eller en slumpmässig ordning. Tryck **Spara och visa resultat**. Inställningarna lagras på telefonen. **Återställ till standard** återställer standardlängden 15 minuter, alla källor och längsta först, och behåller listan med sparade kategorier. En extern källa kan fortfarande ha egna begränsningar, och visas endast om den skickar kompatibla data. Innehållsklassificeringen och grundläggande HTTPS-validering kan inte stängas av.
 
 ## Videokällor och GitHub-moduler
-På fliken **Källor** kan du klistra in en HTTPS-adress, hämta och spara den, samt hantera **Mina källor**. **Hämta alla** sammanfogar de sparade katalogerna och Wikimedia utan dubbletter. Källan kan vara ett blandat video-API, inte bara en danstjänst. Appen läser metadata och visar endast klassificerade icke-sexuella dansvideor som matchar dina sparade filter.
+På fliken **Källor** kan du klistra in en HTTPS-adress, hämta och spara den, samt hantera **Mina källor**. **Hämta alla** sammanfogar de sparade katalogerna och Wikimedia utan dubbletter. Källan kan vara ett blandat video-API, inte bara en danstjänst. Appen läser metadata och visar klassificerade icke-sexuella videor som matchar dina sparade filter. Dansfiltret är valbart.
 
 Välj **Installera GitHub-källa / modul**, klistra in ett offentligt repos HTTPS-adress (även .git går bra), tryck **Undersök**, granska adress och modulkonfiguration och godkänn. Danzlab letar efter en fil i repots rot som heter `danzlab.json`:
 
@@ -65,7 +65,7 @@ En driftad tjänst kan istället ange `"endpoint": "https://din-server.se/v1/vid
 ### Anslut ett färdigt API utan att skriva kod
 Välj **Källor → Anslut färdigt API** och ange en HTTPS-URL som returnerar JSON. Appen undersöker svarets struktur och föreslår en fältmappning. Du kan ändra den i appen, testa och spara en intern adapter. Detta stöder blandade videokataloger, även sådana utan exakt Danzlab-schema. Direkt spelbara HTTPS-videolänkar och numerisk längd (sekunder, millisekunder eller minuter) krävs. API:er som kräver inloggning, DRM eller särskilda spelare stöds inte automatiskt.
 
-Du kan mappa ett fält som har värdet `nonsexual_dance`, **eller** både kategorifält och innehålls-/åldersklassning (t.ex. `dance` och `general`). Okänd klassning eller kategorier som inte matchar dans filtreras bort. Kontroll sker på metadata, inte faktisk visuell innehållsanalys. Använd bara källor vars klassificering du litar på.
+Du kan mappa ett fält som har värdet `nonsexual_dance` eller `nonsexual_video`, **eller** både kategorifält och innehålls-/åldersklassning (t.ex. `dance` och `general`). Okänd innehållsklassning filtreras bort. Annan klassificerad icke-sexuell kategori kan visas när dansfiltret är avstängt. Kontroll sker på metadata, inte faktisk visuell innehållsanalys. Använd bara källor vars klassificering du litar på.
 
 ### API-adaptermoduler som installeras inuti Danzlab
 Ett API med annan JSON-struktur kan paketera sin fältmappning i repots `danzlab.json`:
@@ -86,7 +86,7 @@ Ett API med annan JSON-struktur kan paketera sin fältmappning i repots `danzlab
 }
 ```
 
-Fälten är relativa JSON-nyckelvägar med punktnotation; `items` kan vara `$` om svaret är ett array i roten. `dance_style` är valfritt. `items`, `title`, `stream_url` och `duration_seconds` krävs. Använd `content_class` för den explicita klassificeringen `nonsexual_dance`, eller `category` och `safety_rating` för en blandad katalog. Exempel: `"category":"category","safety_rating":"rating"`. `duration_unit` kan vara `seconds`, `minutes` eller `milliseconds`. Modulen kan inte sätta en konstant klassificering, köra script eller ändra dina valda filter. Adressen i exemplet är en platshållare. Modulen sparas inuti appen efter ditt godkännande, visas i Mina källor, och kan tas bort där. En godtycklig källkodsrepo kan inte automatiskt omvandlas till en fungerande adapter och behöver ett driftat API.
+Fälten är relativa JSON-nyckelvägar med punktnotation; `items` kan vara `$` om svaret är ett array i roten. `dance_style` är valfritt. `items`, `title`, `stream_url` och `duration_seconds` krävs. Använd `content_class` för den explicita klassificeringen `nonsexual_dance` eller `nonsexual_video`, eller `category` och `safety_rating` för en blandad katalog. Exempel: `"category":"category","safety_rating":"rating"`. `duration_unit` kan vara `seconds`, `minutes` eller `milliseconds`. Modulen kan inte sätta en konstant klassificering, köra script eller ändra dina valda filter. Adressen i exemplet är en platshållare. Modulen sparas inuti appen efter ditt godkännande, visas i Mina källor, och kan tas bort där. En godtycklig källkodsrepo kan inte automatiskt omvandlas till en fungerande adapter och behöver ett driftat API.
 
 ### Installera publicerade Android-appar från GitHub
 För ett repo som publicerar färdigbyggda APK-filer: **Källor → Installera GitHub-app → Lägg till repo**. Välj en APK i senaste stabila releasen (upp till 100 MiB). Godkänn hämtningen, granska version, app-ID, SHA-256 och information om signeringscertifikatet. Appen kontrollerar GitHubs SHA-256 när den finns, visar när den saknas, och använder Androids vanliga paketinstallerare. Du måste själv godkänna systemets installationsruta och eventuellt först tillåta installation från Danzlab. APK-filen installeras som en **separat Android-app**, aldrig som exekverbar kod i Danzlab. Inga ZIP-filer, källkodsskript, split APK-paket eller tysta installationer stöds. Danzlabs eget paket kan inte ersättas via denna funktion. En checksumma eller signatur är inte en säkerhetsgranskning. Installera endast APK-filer från betrodda utgivare; stäng gärna av tillståndet för installation från okända källor efteråt.
