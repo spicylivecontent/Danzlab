@@ -1,0 +1,11 @@
+.gradle/
+local.properties
+**/build/
+rust/target/
+app/src/main/jniLibs/*/
+app/libs/*.aar
+app/libs/*.jar
+app/src/sdk/java/
+*.jks
+api/target/
+__pycache__/

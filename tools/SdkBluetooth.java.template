@@ -1,0 +1,106 @@
+package se.danslab;
+@SDK_IMPORTS@
+import android.app.Activity;
+import android.os.Handler;
+import android.os.Looper;
+import java.lang.reflect.Array;
+import java.util.*;
+
+final class SdkBluetooth implements ToyBridge {
+    private final Activity host;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Set<String> seen = new HashSet<>();
+    private Events events;
+    private String selected;
+    private boolean ready, scanning;
+    private int generation;
+    private final Runnable autoStop = this::stop;
+    SdkBluetooth(Activity activity){host=activity;}
+    public boolean available(){return true;}
+    private Lovense sdk(){return Lovense.getInstance(host.getApplication());}
+    private void status(String msg){if(events!=null)events.status(msg);}
+    private void setReady(boolean value){ready=value;if(events!=null)events.ready(value);}
+    private static String property(Object obj,String... getters){
+        for(String g:getters)try{Object v=obj.getClass().getMethod(g).invoke(obj);if(v!=null&&!String.valueOf(v).trim().isEmpty())return String.valueOf(v);}
+        catch(Exception ignored){}
+        return "";
+    }
+    private static boolean model(String s){return s.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]","").equals("solacepro");}
+    public void scan(String token,Events listener){
+        close(); events=listener; seen.clear(); int gen=++generation;
+        try{
+            sdk().setDeveloperToken(token);
+            scanning=true;status("Söker efter Solace Pro…");
+            sdk().searchToys(new OnSearchToyListener(){
+                @Override public void onSearchToy(LovenseToy toy){
+                    main.post(()->{if(gen!=generation||!scanning)return;
+                        String id=property(toy,"getToyId","getId","getDeviceId");
+                        String name=property(toy,"getName","getToyName");
+                        String type=property(toy,"getType","getToyType","getModel");
+                        if(!id.isEmpty()&&(model(name)||model(type))&&seen.add(id))events.device(id,"Solace Pro • "+id.substring(Math.max(0,id.length()-4)));
+                    });
+                }
+                @Override public void finishSearch(){main.post(()->{if(gen==generation){scanning=false;status(seen.isEmpty()?"Ingen Solace Pro hittades.":"Välj enheten för att ansluta.");}});}
+                @Override public void onError(LovenseError error){main.post(()->{if(gen==generation){scanning=false;setReady(false);status("Bluetooth-sökningen misslyckades.");}});}
+            });
+        }catch(Exception e){scanning=false;setReady(false);status("SDK kunde inte starta sökningen.");}
+    }
+    private boolean supports(Object commands,String name){
+        if(commands==null)return false;
+        if(commands instanceof Iterable<?>) {for(Object c:(Iterable<?>)commands)if(name.equals(String.valueOf(c)))return true;}
+        if(commands.getClass().isArray()){for(int i=0;i<Array.getLength(commands);i++)if(name.equals(String.valueOf(Array.get(commands,i))))return true;}
+        return false;
+    }
+    public void connect(String id){
+        if(!seen.contains(id))return;
+        int gen=++generation;
+        stop();
+        if(selected!=null)try{sdk().disconnect(selected);}catch(Exception ignored){}
+        selected=id;setReady(false);
+        try{
+            // The SDK documentation requires stopping scanning before connecting.
+            if(scanning){scanning=false;sdk().stopSearching();}
+            status("Ansluter…");
+            sdk().connectToy(id,new OnConnectListener(){
+                @Override public void onConnect(String toyId,String state){main.post(()->{
+                    if(gen!=generation||!id.equals(toyId))return;
+                    if(LovenseToy.SERVICE_DISCOVERED.equals(state)){
+                        try{
+                            Object capabilities=sdk().getSupportedCommands(id);
+                            // Do not guess commands on a new firmware. Enable manual control only
+                            // if the runtime SDK explicitly reports the documented THRUST command.
+                            boolean thrust=supports(capabilities,"THRUST");
+                            setReady(thrust);
+                            status(thrust?"Solace Pro ansluten. Manuell kontroll redo.":"Solace Pro ansluten, men verifierat THRUST-kommando saknas. Kontroll spärrad.");
+                        }catch(Exception e){setReady(false);status("Ansluten, men kommandon kunde inte verifieras.");}
+                    } else if(LovenseToy.STATE_FAILED.equals(state)){
+                        setReady(false);status("Bluetooth-anslutningen misslyckades.");
+                    } else if(LovenseToy.STATE_CONNECTED.equals(state)){status("Ansluten – väntar på tjänster…");}
+                    else {setReady(false);}
+                });}
+                @Override public void onError(LovenseError error){main.post(()->{if(gen==generation){setReady(false);status("Fel från Bluetooth-SDK.");}});}
+            });
+        }catch(Exception e){setReady(false);status("Anslutningen kunde inte startas.");}
+    }
+    public void manual(int level){
+        if(!ready||selected==null)return;
+        if(level<=0){stop();return;}
+        main.removeCallbacks(autoStop);
+        try{
+            // Explicit single manual action; no video analysis or repeating pattern.
+            sdk().sendCommand(selected,CommandType.THRUST,Math.max(0,Math.min(20,level)));
+            main.postDelayed(autoStop,1800);
+            status("Manuellt kommando skickat. Stopp begärs inom 1,8 s.");
+        }catch(Exception ex){stop();setReady(false);status("Kommandot kunde inte skickas.");}
+    }
+    public void stop(){
+        main.removeCallbacks(autoStop);
+        if(ready&&selected!=null)try{sdk().sendCommand(selected,CommandType.THRUST,0);}
+        catch(Exception ex){status("Stopp kunde inte skickas. Använd enhetens fysiska avstängning.");}
+    }
+    public void close(){
+        generation++;stop();setReady(false);
+        try{if(scanning)sdk().stopSearching();}catch(Exception ignored){}scanning=false;
+        try{if(selected!=null)sdk().disconnect(selected);}catch(Exception ignored){}selected=null;
+    }
+}
