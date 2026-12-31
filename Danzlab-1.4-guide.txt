@@ -1,0 +1,31 @@
+Danzlab 1.4 · Snabbguide till testbygget
+
+Börja med Danzlab-1.4-Test.apk. Den visas som Danzlab Test och kan ligga bredvid Danzlab 1.3. Den har egna inställningar och behörigheter. Öppna bara en av apparna åt gången.
+
+Danzlab-1.4.apk är den vanliga varianten. Vid uppgradering försöker den radera Danzlabs gamla lokala token och dess nyckel. Behåll 1.3 tills du har provat testappen. Om Android nekar en uppdatering kan du fortsätta med testappen utan att radera den gamla.
+
+FÖRSTA START
+
+Välj Bara egna filmer om du vill testa utan att hämta videor från nätet. Det behövs inget konto, ingen token och ingen extern styrserver.
+
+KONTROLLERA RÖRELSE OCH STOPP
+
+1. Stäng andra appar som använder enheten. Lägg Solace Pro fritt på ett stabilt underlag utan kroppskontakt. Håll allt utanför rörelseområdet. Ha strömbrytaren inom räckhåll.
+2. Välj Enhet → Sök Bluetooth-enhet. Ge behörighet och välj enbart din egen enhet. Invänta Ansluten. Behåll Max för video 1 / 20. Även låg hastighet kan ge långa slag.
+3. Välj Testa manuellt under Funktionstest. Tryck STOPP när motorn rör sig. Bekräfta först när du sett att enheten stannat.
+4. Välj Starta testbild. Vänta dig två rörelser med en tydlig paus emellan och sedan ett slutstopp. Bekräfta bara om allt stämde.
+
+Om rörelsen fortsätter efter stopp, stäng av enheten fysiskt direkt. Avbryt vid utebliven eller oväntad rörelse. Ett svar från Buttplug bevisar aldrig fysisk rörelse eller stopp.
+
+PROVA EN FILM EFTER GODKÄNT FUNKTIONSTEST
+
+• Bibliotek → Egen film öppnar en fil från telefonen. På telefonen kan visa tillåtna filmer med miniatyr, sökning och sortering. Menyn med tre punkter vid filmen innehåller Föranalysera. Uppspelningsposition kan sparas om du aktiverar Kom ihåg var jag slutade.
+• Tryck på Spela. När enheten är ansluten och rörelsen är tydlig kan Auto starta. Prova först utan kroppskontakt och kontrollera att motorn stannar vid paus.
+• På webben ska du själv trycka på en synlig film. Om Auto inte börjar, välj Video → På sidan. Vid behov väljer du Följ video när analysen är redo. Skyddade strömmar, otillgängliga videobilder och den officiella Eporner-spelaren saknar analys. Andra appar på telefonen övervakas inte.
+• STOPP i spelaren eller på sidan Enhet spärrar Auto. När du kontrollerat att motorn är stilla kan du välja Enhet → Aktivera Auto igen och sedan trycka på Spela.
+• Justera rörelse innehåller förhandsvisning, kroppsspårning och läget Närbild. När bara en detalj syns kan du välja den i förhandsvisningen. Skelettvisningen är av från början.
+• Texta ett avsnitt pausar en egen film för upp till 12 sekunders lokal taligenkänning. Orden påverkar aldrig motorn.
+
+OM NÅGOT INTE STÄMMER
+
+Anteckna vilket steg som misslyckades, exakt statusrad och om det gällde manuell körning, testbild, egen film eller webb. Skriv om motorn rörde sig, pausade och stannade. Skicka inga nycklar, enhetsadresser eller privata filmer.
